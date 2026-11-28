@@ -12,18 +12,24 @@ function browserStorage(): LayoutStorage | null {
   }
 }
 
+// The last choice in this visit, used when browser storage is unavailable.
+let visitLayout: ScheduleLayout | null = null;
+
 export function readScheduleLayout(storage: LayoutStorage | null = browserStorage()): ScheduleLayout {
   try {
-    return storage?.getItem(SCHEDULE_LAYOUT_STORAGE_KEY) === "old" ? "old" : "new";
+    const stored = storage?.getItem(SCHEDULE_LAYOUT_STORAGE_KEY);
+    if (stored === "old" || stored === "new") return stored;
   } catch {
-    return "new";
+    // Use the choice from this visit.
   }
+  return visitLayout ?? "new";
 }
 
 export function saveScheduleLayout(layout: ScheduleLayout, storage: LayoutStorage | null = browserStorage()) {
+  visitLayout = layout;
   try {
     storage?.setItem(SCHEDULE_LAYOUT_STORAGE_KEY, layout);
   } catch {
-    // The switch still works for this visit.
+    // The choice stays in memory for this visit.
   }
 }

@@ -1,5 +1,14 @@
-import { describe, expect, it } from "vitest";
-import { SCHEDULE_LAYOUT_STORAGE_KEY, readScheduleLayout, saveScheduleLayout } from "./scheduleLayoutPreference";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Each test gets a fresh module, so the in-memory choice from one test does not leak.
+let SCHEDULE_LAYOUT_STORAGE_KEY: typeof import("./scheduleLayoutPreference").SCHEDULE_LAYOUT_STORAGE_KEY;
+let readScheduleLayout: typeof import("./scheduleLayoutPreference").readScheduleLayout;
+let saveScheduleLayout: typeof import("./scheduleLayoutPreference").saveScheduleLayout;
+
+beforeEach(async () => {
+  vi.resetModules();
+  ({ SCHEDULE_LAYOUT_STORAGE_KEY, readScheduleLayout, saveScheduleLayout } = await import("./scheduleLayoutPreference"));
+});
 
 function memoryStorage() {
   const values = new Map<string, string>();
@@ -31,5 +40,17 @@ describe("schedule layout preference", () => {
     };
     expect(readScheduleLayout(broken)).toBe("new");
     expect(() => saveScheduleLayout("old", broken)).not.toThrow();
+  });
+
+  it("keeps the chosen layout for the visit when storage fails", () => {
+    const broken = {
+      getItem: () => { throw new Error("blocked"); },
+      setItem: () => { throw new Error("blocked"); },
+    };
+    saveScheduleLayout("old", broken);
+    expect(readScheduleLayout(broken)).toBe("old");
+    expect(readScheduleLayout(null)).toBe("old");
+    saveScheduleLayout("new", broken);
+    expect(readScheduleLayout(broken)).toBe("new");
   });
 });
