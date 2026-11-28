@@ -53,4 +53,14 @@ describe("schedule layout preference", () => {
     saveScheduleLayout("new", broken);
     expect(readScheduleLayout(broken)).toBe("new");
   });
+
+  it("prefers this visit's choice over a stale stored layout when a write fails", () => {
+    const readOnly = {
+      getItem: () => "old",
+      setItem: () => { throw new Error("quota exceeded"); },
+    };
+    expect(readScheduleLayout(readOnly)).toBe("old");
+    saveScheduleLayout("new", readOnly);
+    expect(readScheduleLayout(readOnly)).toBe("new");
+  });
 });

@@ -12,17 +12,19 @@ function browserStorage(): LayoutStorage | null {
   }
 }
 
-// The last choice in this visit, used when browser storage is unavailable.
+// The last choice in this visit. It wins over browser storage, which can be
+// unavailable or keep an older value when a write fails.
 let visitLayout: ScheduleLayout | null = null;
 
 export function readScheduleLayout(storage: LayoutStorage | null = browserStorage()): ScheduleLayout {
+  if (visitLayout) return visitLayout;
   try {
     const stored = storage?.getItem(SCHEDULE_LAYOUT_STORAGE_KEY);
     if (stored === "old" || stored === "new") return stored;
   } catch {
-    // Use the choice from this visit.
+    // Use the default below.
   }
-  return visitLayout ?? "new";
+  return "new";
 }
 
 export function saveScheduleLayout(layout: ScheduleLayout, storage: LayoutStorage | null = browserStorage()) {
