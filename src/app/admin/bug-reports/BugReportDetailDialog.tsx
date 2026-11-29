@@ -7,23 +7,24 @@ import { applyCloudinaryTransformToUrl } from "@/lib/cloudinaryImagePath";
 import {
   BUG_REPORT_ADMIN_NOTE_MAX,
   BUG_REPORT_KIND_LABELS,
+  BUG_REPORT_PRIORITIES,
+  BUG_REPORT_PRIORITY_LABELS,
   BUG_REPORT_REPORTER_LABELS,
   BUG_REPORT_STATUS_LABELS,
   BUG_REPORT_STATUSES,
   BUG_REPORT_TOPIC_LABELS,
 } from "@/lib/bugReportOptions";
 import { bugReportClubHref, formatBugReportDate, isOpenableBugReportPath } from "./bugReportFormat";
-import type { BugReportRow, BugReportStatus } from "./types";
+import type { BugReportPriority, BugReportRow, BugReportStatus } from "./types";
 import styles from "./BugReports.module.css";
 
 type Props = {
   report: BugReportRow | null;
   onClose: () => void;
   onSaved: (report: BugReportRow) => void;
-  onFilterClub: (club: { id: string; name: string }) => void;
 };
 
-export default function BugReportDetailDialog({ report, onClose, onSaved, onFilterClub }: Props) {
+export default function BugReportDetailDialog({ report, onClose, onSaved }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [saving, setSaving] = useState(false);
   const open = report !== null;
@@ -60,7 +61,6 @@ export default function BugReportDetailDialog({ report, onClose, onSaved, onFilt
           setSaving={setSaving}
           onClose={close}
           onSaved={onSaved}
-          onFilterClub={onFilterClub}
         />
       )}
     </dialog>
@@ -73,23 +73,23 @@ function DetailBody({
   setSaving,
   onClose,
   onSaved,
-  onFilterClub,
 }: {
   report: BugReportRow;
   saving: boolean;
   setSaving: (value: boolean) => void;
   onClose: () => void;
   onSaved: (report: BugReportRow) => void;
-  onFilterClub: (club: { id: string; name: string }) => void;
 }) {
   const noteId = useId();
   const [status, setStatus] = useState<BugReportStatus>(report.status);
+  const [priority, setPriority] = useState<BugReportPriority | null>(report.priority);
   const [note, setNote] = useState(report.adminNote ?? "");
   const [error, setError] = useState("");
   const [savedAt, setSavedAt] = useState<string | null>(null);
 
-  const dirty = status !== report.status || note.trim() !== (report.adminNote ?? "");
-  const clubHref = bugReportClubHref(report.clubId, report.coachGroupId);
+  const dirty = status !== report.status || priority !== report.priority || note.trim() !== (report.adminNote ?? "");
+  const clubHref = bugReportClubHref(report.clubId, null);
+  const groupHref = report.coachGroupId ? bugReportClubHref(report.clubId, report.coachGroupId) : null;
 
   const save = async () => {
     if (!dirty || saving) return;
@@ -100,7 +100,7 @@ function DetailBody({
       const response = await fetch(`/api/admin/bug-reports/${report.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status, adminNote: note }),
+        body: JSON.stringify({ status, priority, adminNote: note }),
       });
       const body = await response.json().catch(() => null);
       if (!response.ok || !body?.report) throw new Error(body?.error || "Промените не бяха запазени. Опитайте отново.");
@@ -119,6 +119,17 @@ function DetailBody({
     <div className={styles.dialogBody}>
       <div className={styles.dialogHeader}>
         <div className={styles.dialogHeading}>
+          <div className={styles.badges}>
+            {report.priority && (
+              <span className={`${styles.badge} ${styles[`tone_${report.priority}`]}`}>
+                {BUG_REPORT_PRIORITY_LABELS[report.priority]}
+                <span className={styles.srOnly}> приоритет</span>
+              </span>
+            )}
+            <span className={`${styles.badge} ${styles[`tone_${report.status}`]}`}>
+              {BUG_REPORT_STATUS_LABELS[report.status]}
+            </span>
+          </div>
           <h2 id="bug-report-detail-title" className={styles.dialogTitle}>
             {BUG_REPORT_KIND_LABELS[report.kind]}
             {report.topic ? ` · ${BUG_REPORT_TOPIC_LABELS[report.topic]}` : ""}
@@ -168,13 +179,29 @@ function DetailBody({
         {report.clubName && (
           <>
             <dt>Клуб</dt>
-            <dd>{report.clubName}</dd>
+            <dd>
+              {report.clubName}
+              {clubHref && (
+                <>
+                  {" · "}
+                  <Link href={clubHref} target="_blank" rel="noopener noreferrer">Отвори клуба</Link>
+                </>
+              )}
+            </dd>
           </>
         )}
         {report.coachGroupName && (
           <>
             <dt>Група</dt>
-            <dd>{report.coachGroupName}</dd>
+            <dd>
+              {report.coachGroupName}
+              {groupHref && (
+                <>
+                  {" · "}
+                  <Link href={groupHref} target="_blank" rel="noopener noreferrer">Отвори групата</Link>
+                </>
+              )}
+            </dd>
           </>
         )}
         {report.pageUrl && (
@@ -203,24 +230,6 @@ function DetailBody({
         )}
       </dl>
 
-      {report.clubId && report.clubName && (
-        <div className={styles.contextActions}>
-          <button
-            type="button"
-            className={styles.linkButton}
-            disabled={saving}
-            onClick={() => onFilterClub({ id: report.clubId!, name: report.clubName! })}
-          >
-            Само сигнали от този клуб
-          </button>
-          {clubHref && (
-            <Link href={clubHref} className={styles.linkButton} target="_blank" rel="noopener noreferrer">
-              {report.coachGroupId ? "Отвори групата" : "Отвори клуба"}
-            </Link>
-          )}
-        </div>
-      )}
-
       <fieldset className={styles.fieldset} disabled={saving}>
         <legend className={styles.label}>Статус</legend>
         <div className={styles.statusOptions}>
@@ -228,11 +237,31 @@ function DetailBody({
             <button
               key={option}
               type="button"
-              className={`${styles.chip} ${status === option ? styles.chipActive : ""}`}
+              className={`${styles.chip} ${status === option ? styles[`tone_${option}`] : ""}`}
               aria-pressed={status === option}
               onClick={() => setStatus(option)}
             >
               {BUG_REPORT_STATUS_LABELS[option]}
+            </button>
+          ))}
+        </div>
+        {status === "club_issue" && (
+          <p className={styles.hint}>Клубът трябва да го оправи, не екипът. Например неотбелязано плащане или грешно име.</p>
+        )}
+      </fieldset>
+
+      <fieldset className={styles.fieldset} disabled={saving}>
+        <legend className={styles.label}>Приоритет</legend>
+        <div className={styles.priorityChips}>
+          {[...BUG_REPORT_PRIORITIES, null].map((option) => (
+            <button
+              key={option ?? "none"}
+              type="button"
+              className={`${styles.priorityChip} ${priority === option ? styles[`tone_${option ?? "none"}`] : ""}`}
+              aria-pressed={priority === option}
+              onClick={() => setPriority(option)}
+            >
+              {option ? BUG_REPORT_PRIORITY_LABELS[option] : "Без"}
             </button>
           ))}
         </div>

@@ -4,12 +4,13 @@ import { NextRequest } from "next/server";
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
   list: vi.fn(),
+  clubs: vi.fn(),
   update: vi.fn(),
 }));
 vi.mock("@/lib/adminAuth", () => ({ verifyAdminToken: mocks.session }));
 vi.mock("@/lib/bugReportAdmin", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/bugReportAdmin")>();
-  return { ...actual, listBugReports: mocks.list, updateBugReport: mocks.update };
+  return { ...actual, listBugReports: mocks.list, listBugReportClubs: mocks.clubs, updateBugReport: mocks.update };
 });
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 vi.mock("@/lib/cloudinary", () => ({ cloudinary: { uploader: { destroy: vi.fn() } } }));
@@ -17,6 +18,7 @@ vi.mock("@/lib/uploadMessageImage", () => ({ uploadMessageImage: vi.fn() }));
 
 import { GET } from "./route";
 import { PATCH } from "./[id]/route";
+import { GET as GET_CLUBS } from "./clubs/route";
 
 const REPORT_ID = "5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d";
 const BASE = "http://localhost";
@@ -52,7 +54,7 @@ describe("GET /api/admin/bug-reports", () => {
   it("lists reports for a platform admin with parsed filters", async () => {
     const response = await GET(getRequest("?status=resolved&kind=problem&page=2"));
     expect(response.status).toBe(200);
-    expect(mocks.list).toHaveBeenCalledWith({ status: "resolved", kind: "problem", clubId: null, page: 2 });
+    expect(mocks.list).toHaveBeenCalledWith(expect.objectContaining({ status: "resolved", kind: "problem", clubId: null, page: 2 }));
   });
 
   it("rejects requests without a session", async () => {
@@ -116,5 +118,20 @@ describe("PATCH /api/admin/bug-reports/[id]", () => {
     mocks.update.mockRejectedValue(new BugReportError("Сигналът не е намерен.", 404));
     const response = await PATCH(...patchRequest({ status: "resolved" }));
     expect(response.status).toBe(404);
+  });
+});
+
+describe("GET /api/admin/bug-reports/clubs", () => {
+  it("returns clubs for a platform admin", async () => {
+    mocks.clubs.mockResolvedValue([{ id: "c", name: "Клуб" }]);
+    const response = await GET_CLUBS(getRequest());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ clubs: [{ id: "c", name: "Клуб" }] });
+  });
+
+  it("rejects coaches", async () => {
+    mocks.session.mockResolvedValue({ sub: "coach-1", roles: ["coach"] });
+    expect((await GET_CLUBS(getRequest())).status).toBe(403);
+    expect(mocks.clubs).not.toHaveBeenCalled();
   });
 });

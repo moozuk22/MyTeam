@@ -1299,8 +1299,18 @@ enum BugReportStatus {
   in_progress
   resolved
   wont_fix
+  /// The club must fix it, not the dev team. For example, an unmarked payment or a wrong player name.
+  club_issue
 
   @@map("bug_report_status")
+}
+
+enum BugReportPriority {
+  high
+  medium
+  low
+
+  @@map("bug_report_priority")
 }
 
 /// Problems and suggestions that players and coaches send from the app.
@@ -1324,6 +1334,7 @@ model BugReport {
   userAgent      String?           @map("user_agent")
   viewport       String?
   status         BugReportStatus   @default(new)
+  priority       BugReportPriority?
   adminNote      String?           @map("admin_note")
   createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -1337,6 +1348,7 @@ model BugReport {
   @@index([playerId, createdAt])
   @@index([reporterUserId, createdAt])
   @@index([coachGroupId])
+  @@index([priority, createdAt(sort: Desc)])
   @@map("bug_reports")
 }
 

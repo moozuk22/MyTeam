@@ -28,3 +28,8 @@ export function bugReportClubHref(clubId: string | null, coachGroupId: string | 
 export function isOpenableBugReportPath(pageUrl: string | null): pageUrl is string {
   return !!pageUrl && pageUrl.startsWith("/") && !pageUrl.startsWith("//") && !pageUrl.includes("[cardCode]");
 }
+
+/** The last page that has reports. An empty list still has page 1. */
+export function lastBugReportPage(total: number, pageSize: number) {
+  return Math.max(1, Math.ceil(total / pageSize));
+}

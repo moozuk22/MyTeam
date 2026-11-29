@@ -1,4 +1,5 @@
-export type BugReportStatus = "new" | "in_progress" | "resolved" | "wont_fix";
+export type BugReportStatus = "new" | "in_progress" | "resolved" | "wont_fix" | "club_issue";
+export type BugReportPriority = "high" | "medium" | "low";
 export type BugReportKind = "problem" | "suggestion";
 export type BugReportTopic = "schedule" | "attendance" | "payments" | "notifications" | "profile" | "players" | "other";
 export type BugReportReporter = "player" | "coach" | "admin";
@@ -20,6 +21,7 @@ export type BugReportRow = {
   userAgent: string | null;
   viewport: string | null;
   status: BugReportStatus;
+  priority: BugReportPriority | null;
   adminNote: string | null;
   createdAt: string;
   updatedAt: string;

@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 
 const mocks = vi.hoisted(() => ({
   findMany: vi.fn(),
+  clubFindMany: vi.fn(),
   count: vi.fn(),
   groupBy: vi.fn(),
   update: vi.fn(),
@@ -10,17 +11,26 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/db", () => ({
   prisma: {
     bugReport: { findMany: mocks.findMany, count: mocks.count, groupBy: mocks.groupBy, update: mocks.update },
+    club: { findMany: mocks.clubFindMany },
   },
 }));
 vi.mock("@/lib/cloudinary", () => ({ cloudinary: { uploader: { destroy: vi.fn() } } }));
 vi.mock("@/lib/uploadMessageImage", () => ({ uploadMessageImage: vi.fn() }));
 
 import {
+  listBugReportClubs,
   listBugReports,
   parseBugReportListFilters,
   parseBugReportUpdate,
+  sofiaDayStart,
   updateBugReport,
+  type BugReportListFilters,
 } from "./bugReportAdmin";
+
+const NO_FILTERS: BugReportListFilters = {
+  status: null, kind: null, topic: null, reporter: null, priority: null,
+  clubId: null, from: null, to: null, sort: "newest", page: 1,
+};
 
 const CLUB_ID = "8b1f0f4e-3c55-4d1c-9a43-5a7f2f9c1e10";
 const REPORT_ID = "5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d";
@@ -34,17 +44,23 @@ beforeEach(() => {
 
 describe("parseBugReportListFilters", () => {
   it("keeps valid filters", () => {
-    const filters = parseBugReportListFilters(
-      new URLSearchParams({ status: "in_progress", kind: "suggestion", clubId: CLUB_ID, page: "3" }),
-    );
-    expect(filters).toEqual({ status: "in_progress", kind: "suggestion", clubId: CLUB_ID, page: 3 });
+    const filters = parseBugReportListFilters(new URLSearchParams({
+      status: "club_issue", kind: "suggestion", topic: "payments", reporter: "coach", priority: "high",
+      clubId: CLUB_ID, from: "2026-11-01", to: "2026-11-29", sort: "priority", page: "3",
+    }));
+    expect(filters).toEqual({
+      status: "club_issue", kind: "suggestion", topic: "payments", reporter: "coach", priority: "high",
+      clubId: CLUB_ID, from: "2026-11-01", to: "2026-11-29", sort: "priority", page: 3,
+    });
+    expect(parseBugReportListFilters(new URLSearchParams({ priority: "none" })).priority).toBe("none");
   });
 
   it("drops unknown values and bad pages", () => {
     for (const page of ["0", "-1", "1.5", "abc", "999999"]) {
-      expect(
-        parseBugReportListFilters(new URLSearchParams({ status: "done", kind: "x", clubId: "not-a-uuid", page })),
-      ).toEqual({ status: null, kind: null, clubId: null, page: 1 });
+      expect(parseBugReportListFilters(new URLSearchParams({
+        status: "done", kind: "toString", topic: "x", reporter: "constructor", priority: "urgent",
+        clubId: "not-a-uuid", from: "2026-02-30", to: "29.11.2026", sort: "oldest", page,
+      }))).toEqual(NO_FILTERS);
     }
   });
 });
@@ -57,7 +73,7 @@ describe("listBugReports", () => {
       { status: "resolved", _count: { _all: 5 } },
     ]);
 
-    const result = await listBugReports({ status: "new", kind: "problem", clubId: CLUB_ID, page: 2 });
+    const result = await listBugReports({ ...NO_FILTERS, status: "new", kind: "problem", clubId: CLUB_ID, page: 2 });
 
     expect(mocks.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { kind: "problem", clubId: CLUB_ID, status: "new" },
@@ -66,17 +82,74 @@ describe("listBugReports", () => {
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     }));
     expect(mocks.groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: { kind: "problem", clubId: CLUB_ID } }));
-    expect(result.statusCounts).toEqual({ new: 40, in_progress: 0, resolved: 5, wont_fix: 0 });
+    expect(result.statusCounts).toEqual({ new: 40, in_progress: 0, club_issue: 0, resolved: 5, wont_fix: 0 });
     expect(result).toMatchObject({ total: 45, page: 2, pageSize: 20 });
   });
 
   it("does not filter when no filter is set", async () => {
-    await listBugReports({ status: null, kind: null, clubId: null, page: 1 });
+    await listBugReports(NO_FILTERS);
     expect(mocks.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: {}, skip: 0 }));
+  });
+
+  it("applies topic, reporter, priority, and Sofia dates with both days included", async () => {
+    await listBugReports({
+      ...NO_FILTERS, topic: "payments", reporter: "player", priority: "none", from: "2026-11-01", to: "2026-11-29",
+    });
+    expect(mocks.findMany.mock.calls[0][0].where).toEqual({
+      topic: "payments",
+      reporterType: "player",
+      priority: null,
+      // Sofia is UTC+2 in winter.
+      createdAt: { gte: new Date("2026-10-31T22:00:00.000Z"), lt: new Date("2026-11-29T22:00:00.000Z") },
+    });
+  });
+
+  it("sorts by priority with empty priority last", async () => {
+    await listBugReports({ ...NO_FILTERS, sort: "priority" });
+    expect(mocks.findMany.mock.calls[0][0].orderBy).toEqual([
+      { priority: { sort: "asc", nulls: "last" } },
+      { createdAt: "desc" },
+      { id: "desc" },
+    ]);
+  });
+});
+
+describe("sofiaDayStart", () => {
+  it("uses the summer and winter offsets", () => {
+    expect(sofiaDayStart("2026-07-15").toISOString()).toBe("2026-07-14T21:00:00.000Z");
+    expect(sofiaDayStart("2026-01-15").toISOString()).toBe("2026-01-14T22:00:00.000Z");
+    // The clock changes at 03:00 on these days. Midnight still has the old offset.
+    expect(sofiaDayStart("2026-03-29").toISOString()).toBe("2026-03-28T22:00:00.000Z");
+    expect(sofiaDayStart("2026-10-25").toISOString()).toBe("2026-10-24T21:00:00.000Z");
+  });
+});
+
+describe("listBugReportClubs", () => {
+  it("returns current names of clubs with reports", async () => {
+    mocks.groupBy.mockResolvedValue([{ clubId: CLUB_ID }]);
+    mocks.clubFindMany.mockResolvedValue([{ id: CLUB_ID, name: "Клуб" }]);
+    expect(await listBugReportClubs()).toEqual([{ id: CLUB_ID, name: "Клуб" }]);
+    expect(mocks.clubFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: [CLUB_ID] } } }));
+  });
+
+  it("skips the club query when no report has a club", async () => {
+    mocks.groupBy.mockResolvedValue([]);
+    expect(await listBugReportClubs()).toEqual([]);
+    expect(mocks.clubFindMany).not.toHaveBeenCalled();
   });
 });
 
 describe("parseBugReportUpdate", () => {
+  it("accepts a priority and clears it with null", () => {
+    expect(parseBugReportUpdate({ priority: "high" })).toEqual({ priority: "high" });
+    expect(parseBugReportUpdate({ priority: null })).toEqual({ priority: null });
+    expect(() => parseBugReportUpdate({ priority: "urgent" })).toThrow("Невалиден приоритет.");
+  });
+
+  it("accepts the club status", () => {
+    expect(parseBugReportUpdate({ status: "club_issue" })).toEqual({ status: "club_issue" });
+  });
+
   it("accepts a status and a trimmed note", () => {
     expect(parseBugReportUpdate({ status: "resolved", adminNote: "  оправено  " })).toEqual({
       status: "resolved",

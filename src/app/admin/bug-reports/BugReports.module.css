@@ -15,7 +15,7 @@
 }
 
 .inner {
-  max-width: 768px;
+  max-width: 1080px;
   margin: 0 auto;
 }
 
@@ -41,12 +41,24 @@
   color: #ffffff;
 }
 
+/* Phone: header, status chips, then the filter button and sort.
+   Desktop: sort beside the header, status tabs under them. */
+.top {
+  display: grid;
+  grid-template-areas: "header" "tabs" "toolbar";
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
 .header {
-  margin-bottom: 24px;
+  grid-area: header;
+  min-width: 0;
 }
 
 .title {
   margin: 0 0 8px;
+  /* globals.css centres every h1. */
+  text-align: left;
   font-size: 30px;
   font-weight: 900;
   line-height: 1.1;
@@ -61,7 +73,7 @@
   margin: 0 0 8px;
   font-size: 14px;
   font-weight: 500;
-  color: rgba(255, 255, 255, 0.6);
+  color: rgba(255, 255, 255, 0.65);
 }
 
 .titleLine {
@@ -71,43 +83,39 @@
   background: linear-gradient(to right, #32cd32, transparent);
 }
 
-/* Filters */
-.filters {
+/* Status: one row of chips that scrolls on phones, equal tabs on desktop. */
+.tabs {
+  grid-area: tabs;
   display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-bottom: 20px;
+  gap: 8px;
+  min-width: 0;
+  margin: 0 -16px;
+  padding: 0 16px 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
 }
 
-.tabs {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.04);
+.tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .tab {
-  display: flex;
-  flex-direction: column;
+  flex-shrink: 0;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 2px;
-  min-width: 0;
-  min-height: 48px;
-  padding: 4px 2px;
-  border: none;
-  border-radius: 7px;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.7);
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.85);
   font-size: 13px;
   font-weight: 600;
-  line-height: 1.15;
-  text-align: center;
+  white-space: nowrap;
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
   touch-action: manipulation;
 }
 
@@ -117,29 +125,28 @@
 
 .tabActive,
 .tabActive:hover {
-  background: rgba(50, 205, 50, 0.2);
+  border-color: rgba(50, 205, 50, 0.6);
+  background: rgba(50, 205, 50, 0.18);
   color: #9cff9c;
-  box-shadow: inset 0 0 0 1px rgba(50, 205, 50, 0.5);
 }
 
 .tabCount {
-  font-size: 12px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   opacity: 0.75;
 }
 
-.filterRow {
+.tabActive .tabCount {
+  opacity: 1;
+  font-weight: 800;
+}
+
+.toolbar {
+  grid-area: toolbar;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-}
-
-.kindFilter,
-.statusOptions {
-  display: flex;
-  flex-wrap: wrap;
+  justify-content: space-between;
   gap: 8px;
 }
 
@@ -170,15 +177,293 @@
   color: #9cff9c;
 }
 
-.clubChip {
-  max-width: 100%;
+.statusOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
-.clubChipText {
+.filterToggle {
+  flex-shrink: 0;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.filterCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #32cd32;
+  color: #0d0d0d;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.sortField {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.sortLabel {
+  margin: 0 !important;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
   white-space: nowrap;
+}
+
+.sortField .select {
+  width: auto;
+  min-width: 150px;
+  min-height: 44px;
+}
+
+/* Filters next to the list on desktop. On phones they open with the "Филтри" button. */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.sidebar {
+  display: none;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.sidebarOpen {
+  display: flex;
+}
+
+.sidebarHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+}
+
+.sidebarTitle {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.filterField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.filterField .label,
+.filterFieldset .label {
+  margin: 0 !important;
+}
+
+.filterFieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.filterFieldset legend {
+  margin-bottom: 6px !important;
+}
+
+.priorityChips {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.priorityChip {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+  touch-action: manipulation;
+}
+
+.priorityChip:hover:not([aria-pressed="true"]) {
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 9px;
+  background-color: #151515;
+  color: #ffffff;
+  font: inherit;
+  /* 16px stops iOS from zooming in on focus. */
+  font-size: 16px;
+  color-scheme: dark;
+  margin: 0 !important;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.select:focus-visible {
+  border-color: rgba(50, 205, 50, 0.6);
+  box-shadow: 0 0 0 3px rgba(50, 205, 50, 0.15);
+}
+
+.selectActive {
+  border-color: rgba(50, 205, 50, 0.55);
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.resultBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+
+.resultCount {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.65);
+  font-variant-numeric: tabular-nums;
+}
+
+.activeFilter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid rgba(50, 205, 50, 0.5);
+  border-radius: 999px;
+  background: transparent;
+  color: #9cff9c;
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-align: left;
+  cursor: pointer;
+  position: relative;
+}
+
+/* Bigger touch area than the visible chip. */
+.activeFilter::before {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+
+@media (min-width: 900px) {
+  .top {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "header toolbar" "tabs tabs";
+    align-items: end;
+    gap: 20px 16px;
+    margin-bottom: 24px;
+  }
+
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 4px;
+    margin: 0;
+    padding: 4px;
+    overflow: visible;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.04);
+  }
+
+  .tab {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-height: 56px;
+    padding: 4px 2px;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.75);
+  }
+
+  .tabCount {
+    font-size: 18px;
+    font-weight: 800;
+  }
+
+  .tabActive,
+  .tabActive:hover {
+    background: rgba(50, 205, 50, 0.2);
+    color: #9cff9c;
+    box-shadow: inset 0 0 0 1px rgba(50, 205, 50, 0.5);
+  }
+
+  .filterToggle {
+    display: none;
+  }
+
+  .layout {
+    grid-template-columns: 260px minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .sidebar {
+    display: flex;
+  }
+
+  .select {
+    font-size: 14px;
+    min-height: 40px;
+  }
+
+  .priorityChip {
+    min-height: 36px;
+  }
+
+  /* The sidebar is narrow. Two chips in a row keep the labels whole. */
+  .sidebar .priorityChips {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 379px) {
+  .priorityChips {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* List */
@@ -242,33 +527,71 @@
   color: #8fd8ff;
 }
 
-.status_new {
+.tone_new {
   border-color: rgba(250, 204, 21, 0.45);
   background: rgba(250, 204, 21, 0.1);
   color: #fde68a;
 }
 
-.status_in_progress {
+.tone_in_progress {
   border-color: rgba(56, 189, 248, 0.4);
   background: rgba(56, 189, 248, 0.1);
   color: #8fd8ff;
 }
 
-.status_resolved {
+.tone_resolved {
   border-color: rgba(50, 205, 50, 0.5);
   background: rgba(50, 205, 50, 0.12);
   color: #9cff9c;
 }
 
-.status_wont_fix {
+.tone_club_issue {
+  border-color: rgba(192, 132, 252, 0.45);
+  background: rgba(192, 132, 252, 0.1);
+  color: #dab4ff;
+}
+
+.tone_high {
+  border-color: rgba(255, 90, 90, 0.7);
+  background: rgba(255, 90, 90, 0.22);
+  color: #ffb3b3;
+}
+
+.tone_medium {
+  border-color: rgba(251, 146, 60, 0.55);
+  background: rgba(251, 146, 60, 0.14);
+  color: #fdc08f;
+}
+
+.tone_low {
+  border-color: rgba(148, 163, 184, 0.45);
+  background: rgba(148, 163, 184, 0.1);
+  color: #cbd5e1;
+}
+
+.tone_wont_fix {
   border-color: rgba(255, 255, 255, 0.2);
   background: rgba(255, 255, 255, 0.06);
-  color: rgba(255, 255, 255, 0.65);
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.tone_none {
+  border-color: rgba(50, 205, 50, 0.6);
+  background: rgba(50, 205, 50, 0.18);
+  color: #9cff9c;
 }
 
 .topic {
   font-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.date {
+  margin-left: auto;
+  font-size: 12px;
   color: rgba(255, 255, 255, 0.55);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .description {
@@ -291,16 +614,6 @@
   font-size: 13px;
   color: rgba(255, 255, 255, 0.65);
   overflow-wrap: anywhere;
-}
-
-.footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.45);
-  font-variant-numeric: tabular-nums;
 }
 
 .imageCount {
@@ -345,6 +658,13 @@
   font-size: 13px;
   font-weight: 600;
   color: #ff7d7d;
+}
+
+.hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: rgba(218, 180, 255, 0.85);
 }
 
 .savedText {
@@ -630,16 +950,10 @@
   font-size: 12px;
 }
 
-.contextActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-}
-
 .linkButton {
   display: inline-flex;
   align-items: center;
-  min-height: 36px;
+  min-height: 32px;
   padding: 0;
   border: none;
   background: none;
@@ -708,37 +1022,21 @@
   gap: 10px;
 }
 
-/* Five equal tabs do not fit on a phone. Show them as chips that wrap. */
-@media (max-width: 559px) {
-  .tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    padding: 0;
-    border: none;
-    background: none;
-  }
-
-  .tab {
-    flex-direction: row;
-    gap: 6px;
-    min-height: 40px;
-    padding: 0 12px;
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.04);
-    font-size: 13px;
-  }
-
-  .tabActive,
-  .tabActive:hover {
-    border-color: rgba(50, 205, 50, 0.6);
-    background: rgba(50, 205, 50, 0.18);
-    box-shadow: none;
-  }
-}
-
 @media (max-width: 480px) {
+  /* Keep the filter button and sorting on one row. The label stays for screen readers. */
+  .sortLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .sortField .select {
+    min-width: 0;
+  }
+
   .page {
     padding-top: 24px;
   }

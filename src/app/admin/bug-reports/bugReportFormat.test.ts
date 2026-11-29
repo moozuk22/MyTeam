@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bugReportClubHref, formatBugReportDate, isOpenableBugReportPath } from "./bugReportFormat";
+import { bugReportClubHref, formatBugReportDate, isOpenableBugReportPath, lastBugReportPage } from "./bugReportFormat";
 
 describe("bugReportFormat", () => {
   it("formats dates in the Sofia time zone", () => {
@@ -19,5 +19,11 @@ describe("bugReportFormat", () => {
     expect(isOpenableBugReportPath("/member/[cardCode]/schedule")).toBe(false);
     expect(isOpenableBugReportPath("//evil.example")).toBe(false);
     expect(isOpenableBugReportPath(null)).toBe(false);
+  });
+
+  it("finds the last page with reports", () => {
+    expect(lastBugReportPage(0, 20)).toBe(1);
+    expect(lastBugReportPage(20, 20)).toBe(1);
+    expect(lastBugReportPage(21, 20)).toBe(2);
   });
 });

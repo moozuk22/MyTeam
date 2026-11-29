@@ -1,9 +1,19 @@
-import { Prisma, type BugReportKind, type BugReportStatus } from "@prisma/client";
+import {
+  Prisma,
+  type BugReportKind,
+  type BugReportPriority,
+  type BugReportReporter,
+  type BugReportStatus,
+  type BugReportTopic,
+} from "@prisma/client";
 import { prisma } from "@/lib/db";
 import {
   BUG_REPORT_ADMIN_NOTE_MAX,
+  BUG_REPORT_ALL_TOPICS,
   BUG_REPORT_KIND_LABELS,
   BUG_REPORT_PAGE_SIZE,
+  BUG_REPORT_PRIORITIES,
+  BUG_REPORT_REPORTER_LABELS,
   BUG_REPORT_STATUSES,
 } from "@/lib/bugReportOptions";
 import { BugReportError } from "@/lib/bugReports";
@@ -11,19 +21,73 @@ import { BugReportError } from "@/lib/bugReports";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_PAGE = 10_000;
 
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 export type BugReportListFilters = {
   status: BugReportStatus | null;
   kind: BugReportKind | null;
+  topic: BugReportTopic | null;
+  reporter: BugReportReporter | null;
+  /** "none" shows reports without a priority. */
+  priority: BugReportPriority | "none" | null;
   clubId: string | null;
+  /** Sofia calendar days (yyyy-mm-dd). Both ends are included. */
+  from: string | null;
+  to: string | null;
+  sort: "newest" | "priority";
   page: number;
 };
+
+const SOFIA_PARTS = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Europe/Sofia",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
+function sofiaOffsetMs(instant: number) {
+  const part = Object.fromEntries(SOFIA_PARTS.formatToParts(new Date(instant)).map((p) => [p.type, Number(p.value)]));
+  return Date.UTC(part.year, part.month - 1, part.day, part.hour, part.minute, part.second) - Math.floor(instant / 1000) * 1000;
+}
+
+/** The UTC instant when a calendar day starts in Sofia. */
+export function sofiaDayStart(isoDate: string): Date {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  const wallClock = Date.UTC(year, month - 1, day);
+  const first = wallClock - sofiaOffsetMs(wallClock);
+  // Check again with the offset at the result, for days when the clock changes.
+  return new Date(wallClock - sofiaOffsetMs(first));
+}
+
+function isoDateOrNull(value: string | null) {
+  if (!value || !ISO_DATE.test(value)) return null;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value ? value : null;
+}
 
 function isStatus(value: unknown): value is BugReportStatus {
   return typeof value === "string" && (BUG_REPORT_STATUSES as string[]).includes(value);
 }
 
 function isKind(value: unknown): value is BugReportKind {
-  return typeof value === "string" && value in BUG_REPORT_KIND_LABELS;
+  return typeof value === "string" && Object.hasOwn(BUG_REPORT_KIND_LABELS, value);
+}
+
+function isTopic(value: unknown): value is BugReportTopic {
+  return typeof value === "string" && (BUG_REPORT_ALL_TOPICS as string[]).includes(value);
+}
+
+function isReporter(value: unknown): value is BugReportReporter {
+  return typeof value === "string" && Object.hasOwn(BUG_REPORT_REPORTER_LABELS, value);
+}
+
+function isPriority(value: unknown): value is BugReportPriority {
+  return typeof value === "string" && (BUG_REPORT_PRIORITIES as string[]).includes(value);
 }
 
 export function isBugReportId(value: string) {
@@ -34,12 +98,21 @@ export function isBugReportId(value: string) {
 export function parseBugReportListFilters(params: URLSearchParams): BugReportListFilters {
   const status = params.get("status");
   const kind = params.get("kind");
+  const topic = params.get("topic");
+  const reporter = params.get("reporter");
+  const priority = params.get("priority");
   const clubId = params.get("clubId")?.trim() ?? "";
   const page = Number(params.get("page"));
   return {
     status: isStatus(status) ? status : null,
     kind: isKind(kind) ? kind : null,
+    topic: isTopic(topic) ? topic : null,
+    reporter: isReporter(reporter) ? reporter : null,
+    priority: priority === "none" || isPriority(priority) ? priority : null,
     clubId: UUID_PATTERN.test(clubId) ? clubId : null,
+    from: isoDateOrNull(params.get("from")),
+    to: isoDateOrNull(params.get("to")),
+    sort: params.get("sort") === "priority" ? "priority" : "newest",
     page: Number.isInteger(page) && page >= 1 && page <= MAX_PAGE ? page : 1,
   };
 }
@@ -60,6 +133,7 @@ const reportSelect = {
   userAgent: true,
   viewport: true,
   status: true,
+  priority: true,
   adminNote: true,
   createdAt: true,
   updatedAt: true,
@@ -71,22 +145,30 @@ const reportSelect = {
 
 export type AdminBugReport = Prisma.BugReportGetPayload<{ select: typeof reportSelect }>;
 
-export async function listBugReports(filters: BugReportListFilters) {
-  const scope: Prisma.BugReportWhereInput = {
+export function bugReportWhere(filters: Omit<BugReportListFilters, "status" | "sort" | "page">): Prisma.BugReportWhereInput {
+  const createdAt: Prisma.DateTimeFilter = {};
+  if (filters.from) createdAt.gte = sofiaDayStart(filters.from);
+  if (filters.to) createdAt.lt = sofiaDayStart(new Date(Date.parse(`${filters.to}T00:00:00.000Z`) + DAY_MS).toISOString().slice(0, 10));
+  return {
     ...(filters.kind ? { kind: filters.kind } : {}),
+    ...(filters.topic ? { topic: filters.topic } : {}),
+    ...(filters.reporter ? { reporterType: filters.reporter } : {}),
+    ...(filters.priority ? { priority: filters.priority === "none" ? null : filters.priority } : {}),
     ...(filters.clubId ? { clubId: filters.clubId } : {}),
+    ...(filters.from || filters.to ? { createdAt } : {}),
   };
+}
+
+export async function listBugReports(filters: BugReportListFilters) {
+  const scope = bugReportWhere(filters);
   const where: Prisma.BugReportWhereInput = filters.status ? { ...scope, status: filters.status } : scope;
   const pageSize = BUG_REPORT_PAGE_SIZE;
+  const orderBy: Prisma.BugReportOrderByWithRelationInput[] = filters.sort === "priority"
+    ? [{ priority: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }, { id: "desc" }]
+    : [{ createdAt: "desc" }, { id: "desc" }];
 
   const [items, total, groups] = await Promise.all([
-    prisma.bugReport.findMany({
-      where,
-      select: reportSelect,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      skip: (filters.page - 1) * pageSize,
-      take: pageSize,
-    }),
+    prisma.bugReport.findMany({ where, select: reportSelect, orderBy, skip: (filters.page - 1) * pageSize, take: pageSize }),
     prisma.bugReport.count({ where }),
     // The status tabs show counts for the other filters, not for the selected status.
     prisma.bugReport.groupBy({ by: ["status"], where: scope, _count: { _all: true } }),
@@ -98,7 +180,15 @@ export async function listBugReports(filters: BugReportListFilters) {
   return { items, total, page: filters.page, pageSize, statusCounts };
 }
 
-export type BugReportUpdate = { status?: BugReportStatus; adminNote?: string | null };
+/** Clubs that have reports, with their current names, for the club filter. */
+export async function listBugReportClubs() {
+  const groups = await prisma.bugReport.groupBy({ by: ["clubId"], where: { clubId: { not: null } } });
+  const ids = groups.map((group) => group.clubId).filter((id): id is string => !!id);
+  if (ids.length === 0) return [];
+  return prisma.club.findMany({ where: { id: { in: ids } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+}
+
+export type BugReportUpdate = { status?: BugReportStatus; priority?: BugReportPriority | null; adminNote?: string | null };
 
 export function parseBugReportUpdate(body: unknown): BugReportUpdate {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -111,6 +201,10 @@ export function parseBugReportUpdate(body: unknown): BugReportUpdate {
     if (!isStatus(input.status)) throw new BugReportError("Невалиден статус.", 400);
     update.status = input.status;
   }
+  if ("priority" in input) {
+    if (input.priority !== null && !isPriority(input.priority)) throw new BugReportError("Невалиден приоритет.", 400);
+    update.priority = input.priority;
+  }
   if ("adminNote" in input) {
     if (input.adminNote !== null && typeof input.adminNote !== "string") {
       throw new BugReportError("Невалидна бележка.", 400);
@@ -121,7 +215,7 @@ export function parseBugReportUpdate(body: unknown): BugReportUpdate {
     }
     update.adminNote = note || null;
   }
-  if (update.status === undefined && update.adminNote === undefined) {
+  if (update.status === undefined && update.priority === undefined && update.adminNote === undefined) {
     throw new BugReportError("Няма промени.", 400);
   }
   return update;
