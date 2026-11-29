@@ -1,0 +1,120 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+
+const mocks = vi.hoisted(() => ({
+  session: vi.fn(),
+  list: vi.fn(),
+  update: vi.fn(),
+}));
+vi.mock("@/lib/adminAuth", () => ({ verifyAdminToken: mocks.session }));
+vi.mock("@/lib/bugReportAdmin", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/bugReportAdmin")>();
+  return { ...actual, listBugReports: mocks.list, updateBugReport: mocks.update };
+});
+vi.mock("@/lib/db", () => ({ prisma: {} }));
+vi.mock("@/lib/cloudinary", () => ({ cloudinary: { uploader: { destroy: vi.fn() } } }));
+vi.mock("@/lib/uploadMessageImage", () => ({ uploadMessageImage: vi.fn() }));
+
+import { GET } from "./route";
+import { PATCH } from "./[id]/route";
+
+const REPORT_ID = "5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d";
+const BASE = "http://localhost";
+
+function getRequest(query = "", cookie = "admin_session=token") {
+  return new NextRequest(`${BASE}/api/admin/bug-reports${query}`, { headers: cookie ? { cookie } : {} });
+}
+
+function patchRequest(body: unknown, init: { id?: string; origin?: string | null; cookie?: string } = {}) {
+  const headers: Record<string, string> = { "content-type": "application/json", cookie: init.cookie ?? "admin_session=token" };
+  if (init.origin !== null) headers.origin = init.origin ?? BASE;
+  const id = init.id ?? REPORT_ID;
+  return [
+    new NextRequest(`${BASE}/api/admin/bug-reports/${id}`, {
+      method: "PATCH",
+      headers,
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    }),
+    { params: Promise.resolve({ id }) },
+  ] as const;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  // Compare the origin with the request URL, not with the local .env value.
+  vi.stubEnv("APP_BASE_URL", "");
+  mocks.session.mockResolvedValue({ sub: "admin-1", roles: ["admin"] });
+  mocks.list.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 20, statusCounts: {} });
+  mocks.update.mockResolvedValue({ id: REPORT_ID, status: "resolved" });
+});
+
+describe("GET /api/admin/bug-reports", () => {
+  it("lists reports for a platform admin with parsed filters", async () => {
+    const response = await GET(getRequest("?status=resolved&kind=problem&page=2"));
+    expect(response.status).toBe(200);
+    expect(mocks.list).toHaveBeenCalledWith({ status: "resolved", kind: "problem", clubId: null, page: 2 });
+  });
+
+  it("rejects requests without a session", async () => {
+    const response = await GET(getRequest("", ""));
+    expect(response.status).toBe(401);
+    expect(mocks.list).not.toHaveBeenCalled();
+  });
+
+  it("rejects coaches, also when they are coaches of the club in the filter", async () => {
+    mocks.session.mockResolvedValue({ sub: "coach-1", roles: ["coach"], defaultClubId: "8b1f0f4e-3c55-4d1c-9a43-5a7f2f9c1e10" });
+    const response = await GET(getRequest("?clubId=8b1f0f4e-3c55-4d1c-9a43-5a7f2f9c1e10"));
+    expect(response.status).toBe(403);
+    expect(mocks.list).not.toHaveBeenCalled();
+  });
+
+  it("hides database errors", async () => {
+    mocks.list.mockRejectedValue(new Error("connection lost"));
+    const response = await GET(getRequest());
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: "Сигналите не бяха заредени." });
+  });
+});
+
+describe("PATCH /api/admin/bug-reports/[id]", () => {
+  it("saves the status and the note", async () => {
+    const response = await PATCH(...patchRequest({ status: "resolved", adminNote: " готово " }));
+    expect(response.status).toBe(200);
+    expect(mocks.update).toHaveBeenCalledWith(REPORT_ID, { status: "resolved", adminNote: "готово" });
+    expect(await response.json()).toEqual({ report: { id: REPORT_ID, status: "resolved" } });
+  });
+
+  it("rejects coaches", async () => {
+    mocks.session.mockResolvedValue({ sub: "coach-1", roles: ["coach"] });
+    const response = await PATCH(...patchRequest({ status: "resolved" }));
+    expect(response.status).toBe(403);
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it("rejects a missing or foreign origin", async () => {
+    for (const origin of [null, "https://evil.example"]) {
+      const response = await PATCH(...patchRequest({ status: "resolved" }, { origin }));
+      expect(response.status).toBe(403);
+    }
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 for an ID that is not a UUID", async () => {
+    const response = await PATCH(...patchRequest({ status: "resolved" }, { id: "123" }));
+    expect(response.status).toBe(404);
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 for bad JSON and bad values", async () => {
+    expect((await PATCH(...patchRequest("{bad"))).status).toBe(400);
+    expect((await PATCH(...patchRequest({ status: "deleted" }))).status).toBe(400);
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it("passes the not-found error through", async () => {
+    const { BugReportError } = await import("@/lib/bugReports");
+    mocks.update.mockRejectedValue(new BugReportError("Сигналът не е намерен.", 404));
+    const response = await PATCH(...patchRequest({ status: "resolved" }));
+    expect(response.status).toBe(404);
+  });
+});

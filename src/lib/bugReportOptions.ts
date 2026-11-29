@@ -1,6 +1,8 @@
 /** Options and limits that the report form and the server both use. Keep this file free of server imports. */
 type BugReportKind = "problem" | "suggestion";
 type BugReportTopic = "schedule" | "attendance" | "payments" | "notifications" | "profile" | "players" | "other";
+type BugReportStatus = "new" | "in_progress" | "resolved" | "wont_fix";
+type BugReportReporter = "player" | "coach" | "admin";
 
 export const BUG_REPORT_DESCRIPTION_MIN = 10;
 export const BUG_REPORT_DESCRIPTION_MAX = 2000;
@@ -32,3 +34,21 @@ export const BUG_REPORT_TOPICS: Record<BugReportAudience, BugReportTopic[]> = {
   player: ["schedule", "payments", "notifications", "profile", "other"],
   staff: ["players", "attendance", "payments", "notifications", "other"],
 };
+
+export const BUG_REPORT_STATUSES: BugReportStatus[] = ["new", "in_progress", "resolved", "wont_fix"];
+
+export const BUG_REPORT_STATUS_LABELS: Record<BugReportStatus, string> = {
+  new: "Нов",
+  in_progress: "В работа",
+  resolved: "Решен",
+  wont_fix: "Отхвърлен",
+};
+
+export const BUG_REPORT_REPORTER_LABELS: Record<BugReportReporter, string> = {
+  player: "Състезател",
+  coach: "Треньор",
+  admin: "Админ",
+};
+
+export const BUG_REPORT_ADMIN_NOTE_MAX = 2000;
+export const BUG_REPORT_PAGE_SIZE = 20;
