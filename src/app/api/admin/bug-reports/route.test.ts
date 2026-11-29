@@ -19,6 +19,8 @@ vi.mock("@/lib/uploadMessageImage", () => ({ uploadMessageImage: vi.fn() }));
 import { GET } from "./route";
 import { PATCH } from "./[id]/route";
 import { GET as GET_CLUBS } from "./clubs/route";
+import { GET as GET_EVENTS } from "./events/route";
+import { subscribeBugReportEvents } from "@/lib/bugReportEvents";
 
 const REPORT_ID = "5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d";
 const BASE = "http://localhost";
@@ -86,6 +88,19 @@ describe("PATCH /api/admin/bug-reports/[id]", () => {
     expect(await response.json()).toEqual({ report: { id: REPORT_ID, status: "resolved" } });
   });
 
+  it("sends a live event after a save, and none when the save fails", async () => {
+    const events: unknown[] = [];
+    const unsubscribe = subscribeBugReportEvents((event) => events.push(event));
+    try {
+      expect((await PATCH(...patchRequest({ status: "resolved" }))).status).toBe(200);
+      expect(events).toEqual([expect.objectContaining({ change: "updated", reportId: REPORT_ID })]);
+      expect((await PATCH(...patchRequest({ status: "deleted" }))).status).toBe(400);
+      expect(events).toHaveLength(1);
+    } finally {
+      unsubscribe();
+    }
+  });
+
   it("rejects coaches", async () => {
     mocks.session.mockResolvedValue({ sub: "coach-1", roles: ["coach"] });
     const response = await PATCH(...patchRequest({ status: "resolved" }));
@@ -133,5 +148,43 @@ describe("GET /api/admin/bug-reports/clubs", () => {
     mocks.session.mockResolvedValue({ sub: "coach-1", roles: ["coach"] });
     expect((await GET_CLUBS(getRequest())).status).toBe(403);
     expect(mocks.clubs).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/admin/bug-reports/events", () => {
+  function eventsRequest(cookie = "admin_session=token") {
+    const controller = new AbortController();
+    const request = new NextRequest(`${BASE}/api/admin/bug-reports/events`, {
+      headers: cookie ? { cookie } : {},
+      signal: controller.signal,
+    });
+    return { request, controller };
+  }
+
+  it("rejects requests without a session and coaches", async () => {
+    expect((await GET_EVENTS(eventsRequest("").request)).status).toBe(401);
+    mocks.session.mockResolvedValue({ sub: "coach-1", roles: ["coach"] });
+    expect((await GET_EVENTS(eventsRequest().request)).status).toBe(403);
+  });
+
+  it("streams report changes to an admin and stops when the page closes", async () => {
+    const { request, controller } = eventsRequest();
+    const response = await GET_EVENTS(request);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("text/event-stream");
+
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+    const next = async () => JSON.parse(decoder.decode((await reader.read()).value).replace(/^data: /, "").trim());
+
+    expect(await next()).toMatchObject({ type: "connected" });
+    const { publishBugReportChanged } = await import("@/lib/bugReportEvents");
+    publishBugReportChanged("created", REPORT_ID);
+    expect(await next()).toMatchObject({ type: "bug-report-changed", change: "created", reportId: REPORT_ID });
+
+    controller.abort();
+    expect((await reader.read()).done).toBe(true);
+    // The closed stream is unsubscribed, so a later event does not write to it.
+    expect(() => publishBugReportChanged("updated", REPORT_ID)).not.toThrow();
   });
 });

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isBugReportId, parseBugReportUpdate, updateBugReport } from "@/lib/bugReportAdmin";
 import { BugReportError } from "@/lib/bugReports";
+import { publishBugReportChanged } from "@/lib/bugReportEvents";
 import { hasTrustedOrigin } from "@/lib/requestOrigin";
 import { requirePlatformAdmin } from "../auth";
 
@@ -28,6 +29,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
   try {
     const report = await updateBugReport(id, parseBugReportUpdate(body));
+    publishBugReportChanged("updated", report.id);
     return NextResponse.json({ report });
   } catch (error) {
     if (error instanceof BugReportError) {

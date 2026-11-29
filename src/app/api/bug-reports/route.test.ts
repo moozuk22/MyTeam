@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { POST } from "./route";
+import { subscribeBugReportEvents } from "@/lib/bugReportEvents";
 
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
@@ -100,6 +101,22 @@ describe("bug report creation", () => {
       { imageUrl: "https://example.com/2.webp", imagePublicId: "bug-reports/2", position: 1 },
     ]);
     expect(JSON.stringify(data)).not.toContain("ABC123");
+  });
+
+  it("sends a live event to the admin page after a report is saved, and none when it fails", async () => {
+    const events: unknown[] = [];
+    const unsubscribe = subscribeBugReportEvents((event) => events.push(event));
+    try {
+      expect((await POST(request(playerFields))).status).toBe(201);
+      expect(events).toEqual([expect.objectContaining({ type: "bug-report-changed", change: "created", reportId: "report-1" })]);
+
+      mocks.create.mockRejectedValue(new Error("db down"));
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      expect((await POST(request(playerFields))).status).toBe(500);
+      expect(events).toHaveLength(1);
+    } finally {
+      unsubscribe();
+    }
   });
 
   it("rejects an inactive or unknown card", async () => {

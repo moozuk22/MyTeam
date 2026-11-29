@@ -18,6 +18,7 @@ vi.mock("@/lib/cloudinary", () => ({ cloudinary: { uploader: { destroy: vi.fn() 
 vi.mock("@/lib/uploadMessageImage", () => ({ uploadMessageImage: vi.fn() }));
 
 import {
+  bugReportFacets,
   listBugReportClubs,
   listBugReports,
   parseBugReportListFilters,
@@ -111,6 +112,34 @@ describe("listBugReports", () => {
       { createdAt: "desc" },
       { id: "desc" },
     ]);
+  });
+});
+
+describe("bugReportFacets", () => {
+  it("counts each filter without its own value, with the status and the other filters", async () => {
+    mocks.groupBy
+      .mockResolvedValueOnce([{ kind: "problem", _count: { _all: 3 } }, { kind: "suggestion", _count: { _all: 1 } }])
+      .mockResolvedValueOnce([{ topic: "payments", _count: { _all: 2 } }, { topic: null, _count: { _all: 1 } }])
+      .mockResolvedValueOnce([{ reporterType: "player", _count: { _all: 2 } }])
+      .mockResolvedValueOnce([{ priority: "high", _count: { _all: 1 } }, { priority: null, _count: { _all: 4 } }])
+      .mockResolvedValueOnce([{ clubId: CLUB_ID, _count: { _all: 2 } }, { clubId: null, _count: { _all: 1 } }]);
+
+    const facets = await bugReportFacets({ ...NO_FILTERS, status: "new", kind: "problem", topic: "payments", priority: "high" });
+
+    const wheres = mocks.groupBy.mock.calls.map((call) => call[0].where);
+    // Kind: no kind filter, but topic, priority, and status stay.
+    expect(wheres[0]).toEqual({ topic: "payments", priority: "high", status: "new" });
+    // Topic: no topic filter.
+    expect(wheres[1]).toEqual({ kind: "problem", priority: "high", status: "new" });
+    // Priority: no priority filter.
+    expect(wheres[3]).toEqual({ kind: "problem", topic: "payments", status: "new" });
+
+    expect(facets.kind).toEqual({ all: 4, values: { problem: 3, suggestion: 1 } });
+    // A report without a topic counts in "all" only.
+    expect(facets.topic).toEqual({ all: 3, values: { payments: 2 } });
+    expect(facets.reporter).toEqual({ all: 2, values: { player: 2 } });
+    expect(facets.priority).toEqual({ all: 5, values: { high: 1, none: 4 } });
+    expect(facets.club).toEqual({ all: 3, values: { [CLUB_ID]: 2 } });
   });
 });
 

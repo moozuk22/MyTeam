@@ -17,6 +17,7 @@ import {
 import BugReportDetailDialog from "./BugReportDetailDialog";
 import { formatBugReportDate, lastBugReportPage } from "./bugReportFormat";
 import type {
+  BugReportFacet,
   BugReportKind,
   BugReportListResponse,
   BugReportPriority,
@@ -72,6 +73,24 @@ const PRIORITY_FILTERS: Array<{ value: BugReportPriority | "none"; label: string
 
 type Club = { id: string; name: string };
 
+/** Changes that came live while the list could not reload by itself. */
+type LiveChanges = { created: number };
+
+/** The list request for the filters. Live updates compare it to drop old answers. */
+function listQuery(filters: Filters) {
+  const params = new URLSearchParams({ page: String(filters.page), sort: filters.sort });
+  if (filters.status) params.set("status", filters.status);
+  for (const key of FILTER_KEYS) {
+    if (filters[key]) params.set(key, filters[key]);
+  }
+  return params.toString();
+}
+
+function liveChangesText(changes: LiveChanges) {
+  if (changes.created === 0) return "Има промени в сигналите.";
+  return changes.created === 1 ? "Има 1 нов сигнал." : `Има ${changes.created} нови сигнала.`;
+}
+
 function reporterText(report: BugReportRow) {
   const who = BUG_REPORT_REPORTER_LABELS[report.reporterType];
   return report.reporterType === "player" && report.playerName ? `${who}: ${report.playerName}` : who;
@@ -117,18 +136,25 @@ export function BugReportListSkeleton() {
   );
 }
 
+/** "Плащания (4)". No number while the counts are not known. */
+function withCount(label: string, count: number | undefined) {
+  return count === undefined ? label : `${label} (${count})`;
+}
+
 function SelectField<T extends string>({
   label,
   value,
   onChange,
   options,
   allLabel,
+  facet,
 }: {
   label: string;
   value: T | "";
   onChange: (value: T | "") => void;
   options: Array<{ value: T; label: string }>;
   allLabel: string;
+  facet: BugReportFacet | undefined;
 }) {
   const id = useId();
   return (
@@ -140,9 +166,11 @@ function SelectField<T extends string>({
         value={value}
         onChange={(event) => onChange(event.target.value as T | "")}
       >
-        <option value="">{allLabel}</option>
+        <option value="">{withCount(allLabel, facet?.all)}</option>
         {options.map((option) => (
-          <option key={option.value} value={option.value}>{option.label}</option>
+          <option key={option.value} value={option.value}>
+            {withCount(option.label, facet ? facet.values[option.value] ?? 0 : undefined)}
+          </option>
         ))}
       </select>
     </div>
@@ -160,6 +188,17 @@ export default function BugReportsClient() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   // A save can move a report out of the current filters. Reload the list when the dialog closes.
   const savedSinceOpen = useRef(false);
+  // A live change came while the dialog was open on page 1. Reload the list when the dialog closes.
+  const liveSinceOpen = useRef(false);
+  const [liveChanges, setLiveChanges] = useState<LiveChanges | null>(null);
+  const filtersRef = useRef(filters);
+  const selectedRef = useRef(selected);
+  const loadingRef = useRef(loading);
+  useEffect(() => {
+    filtersRef.current = filters;
+    selectedRef.current = selected;
+    loadingRef.current = loading;
+  }, [filters, selected, loading]);
   const fromId = useId();
   const toId = useId();
   const sortId = useId();
@@ -178,13 +217,7 @@ export default function BugReportsClient() {
 
   useEffect(() => {
     const controller = new AbortController();
-    const params = new URLSearchParams({ page: String(filters.page), sort: filters.sort });
-    if (filters.status) params.set("status", filters.status);
-    for (const key of FILTER_KEYS) {
-      if (filters[key]) params.set(key, filters[key]);
-    }
-
-    fetch(`/api/admin/bug-reports?${params.toString()}`, { cache: "no-store", signal: controller.signal })
+    fetch(`/api/admin/bug-reports?${listQuery(filters)}`, { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
         const body = await response.json().catch(() => null);
         if (!response.ok) throw new Error(body?.error || "Сигналите не бяха заредени.");
@@ -200,6 +233,7 @@ export default function BugReportsClient() {
         setData(body);
         setError(null);
         setLoading(false);
+        setLiveChanges(null);
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
@@ -209,6 +243,98 @@ export default function BugReportsClient() {
 
     return () => controller.abort();
   }, [filters, reloadKey]);
+
+  // Live updates: the server sends an event when a report is added or changed.
+  // The counts update at once. The list updates at once only on page 1 with no dialog open.
+  // On other pages a bar asks first, so the list does not move while the admin reads it.
+  useEffect(() => {
+    let created = 0;
+    // Changes that the list does not show yet. An update of the report open in the dialog is not one:
+    // the dialog shows it, and the list reloads when the dialog closes.
+    let listChanges = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let controller: AbortController | null = null;
+    let reconnecting = false;
+
+    const refresh = () => {
+      const shown = filtersRef.current;
+      const query = listQuery(shown);
+      const newReports = created;
+      const changesForList = listChanges;
+      created = 0;
+      listChanges = 0;
+      // A filter change already loads new data.
+      if (loadingRef.current) return;
+      controller?.abort();
+      const current = new AbortController();
+      controller = current;
+      fetch(`/api/admin/bug-reports?${query}`, { cache: "no-store", signal: current.signal })
+        .then((response) => (response.ok ? (response.json() as Promise<BugReportListResponse>) : null))
+        .then((body) => {
+          if (!body || loadingRef.current || listQuery(filtersRef.current) !== query) return;
+          if (shown.page === 1 && !selectedRef.current) {
+            setData(body);
+            return;
+          }
+          setData((previous) => (previous ? { ...previous, total: body.total, statusCounts: body.statusCounts, facets: body.facets } : previous));
+          if (shown.page === 1 || changesForList === 0) {
+            liveSinceOpen.current = true;
+          } else {
+            setLiveChanges((previous) => ({ created: (previous?.created ?? 0) + newReports }));
+          }
+        })
+        .catch(() => {
+          // The next event or a manual reload loads the list again.
+        });
+    };
+
+    // Several events in a short time cause one request.
+    const schedule = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(refresh, 300);
+    };
+
+    const source = new EventSource("/api/admin/bug-reports/events", { withCredentials: true });
+    source.onmessage = (event) => {
+      let payload: { type?: unknown; change?: unknown; reportId?: unknown } | null = null;
+      try {
+        payload = JSON.parse(event.data);
+      } catch {
+        return;
+      }
+      if (payload?.type !== "bug-report-changed") return;
+      if (payload.change === "created") created += 1;
+      if (payload.change === "created" || payload.reportId !== selectedRef.current?.id) listChanges += 1;
+      schedule();
+    };
+    source.onopen = () => {
+      // Events can be lost while the connection is down.
+      if (reconnecting) {
+        listChanges += 1;
+        schedule();
+      }
+      reconnecting = false;
+    };
+    source.onerror = () => {
+      // The browser connects again by itself.
+      reconnecting = true;
+    };
+
+    return () => {
+      if (timer) clearTimeout(timer);
+      controller?.abort();
+      source.close();
+    };
+  }, []);
+
+  const showLiveChanges = () => {
+    if (liveChanges && liveChanges.created > 0) {
+      // With newest first, new reports are on page 1.
+      goToPage(1);
+    } else {
+      retry();
+    }
+  };
 
   const changeFilters = (next: Partial<Filters>) => {
     setLoading(true);
@@ -229,8 +355,9 @@ export default function BugReportsClient() {
 
   const closeDetails = () => {
     setSelected(null);
-    if (savedSinceOpen.current) {
+    if (savedSinceOpen.current || liveSinceOpen.current) {
       savedSinceOpen.current = false;
+      liveSinceOpen.current = false;
       setLoading(true);
       setReloadKey((key) => key + 1);
     }
@@ -336,6 +463,7 @@ export default function BugReportsClient() {
               value={filters.kind}
               allLabel="Всички видове"
               options={(Object.keys(BUG_REPORT_KIND_LABELS) as BugReportKind[]).map((value) => ({ value, label: BUG_REPORT_KIND_LABELS[value] }))}
+              facet={data?.facets?.kind}
               onChange={(kind) => changeFilters({ kind })}
             />
             <SelectField
@@ -343,6 +471,7 @@ export default function BugReportsClient() {
               value={filters.topic}
               allLabel="Всички теми"
               options={BUG_REPORT_ALL_TOPICS.map((value) => ({ value, label: BUG_REPORT_TOPIC_LABELS[value] }))}
+              facet={data?.facets?.topic}
               onChange={(topic) => changeFilters({ topic })}
             />
             <SelectField
@@ -350,6 +479,7 @@ export default function BugReportsClient() {
               value={filters.reporter}
               allLabel="Всички податели"
               options={(Object.keys(REPORTER_FILTER_LABELS) as BugReportReporter[]).map((value) => ({ value, label: REPORTER_FILTER_LABELS[value] }))}
+              facet={data?.facets?.reporter}
               onChange={(reporter) => changeFilters({ reporter })}
             />
             <fieldset className={styles.filterFieldset}>
@@ -357,6 +487,8 @@ export default function BugReportsClient() {
               <div className={styles.priorityChips}>
                 {PRIORITY_FILTERS.map((option) => {
                   const active = filters.priority === option.value;
+                  const priorityFacet = data?.facets?.priority;
+                  const count = priorityFacet ? priorityFacet.values[option.value] ?? 0 : undefined;
                   return (
                     <button
                       key={option.value}
@@ -366,6 +498,7 @@ export default function BugReportsClient() {
                       onClick={() => changeFilters({ priority: active ? "" : option.value })}
                     >
                       {option.label}
+                      {count !== undefined && <span className={styles.priorityCount}>{count}</span>}
                     </button>
                   );
                 })}
@@ -376,6 +509,7 @@ export default function BugReportsClient() {
               value={filters.clubId}
               allLabel="Всички клубове"
               options={clubs.map((club) => ({ value: club.id, label: club.name }))}
+              facet={data?.facets?.club}
               onChange={(clubId) => changeFilters({ clubId })}
             />
             <div className={styles.filterField}>
@@ -403,6 +537,12 @@ export default function BugReportsClient() {
           <section className={styles.results} aria-label="Сигнали">
             <div className={styles.resultBar}>
               {data && !loading && !error && <span className={styles.resultCount}>{countText(data.total)}</span>}
+              <span className={styles.kindLegend} aria-hidden="true">
+                <span className={`${styles.kindSwatch} ${styles.swatch_problem}`} />
+                {BUG_REPORT_KIND_LABELS.problem}
+                <span className={`${styles.kindSwatch} ${styles.swatch_suggestion}`} />
+                {BUG_REPORT_KIND_LABELS.suggestion}
+              </span>
               {activeFilters.map((filter) => (
                 <button
                   key={filter.key}
@@ -416,6 +556,15 @@ export default function BugReportsClient() {
                 </button>
               ))}
             </div>
+
+            {liveChanges && !loading && !error && (
+              <div className={styles.liveBar} role="status">
+                <span>{liveChangesText(liveChanges)}</span>
+                <button type="button" className={styles.liveButton} onClick={showLiveChanges}>
+                  {liveChanges.created > 0 ? "Покажи" : "Обнови"}
+                </button>
+              </div>
+            )}
 
             {loading ? (
               <BugReportListSkeleton />
@@ -438,7 +587,13 @@ export default function BugReportsClient() {
                 <ul className={styles.list}>
                   {data.items.map((report) => (
                     <li key={report.id}>
-                      <button type="button" className={styles.card} onClick={() => setSelected(report)}>
+                      <button
+                        type="button"
+                        className={`${styles.card} ${styles[`card_${report.kind}`]}`}
+                        onClick={() => setSelected(report)}
+                      >
+                        {/* The card colour shows the kind. Screen readers get it as text. */}
+                        <span className={styles.srOnly}>{BUG_REPORT_KIND_LABELS[report.kind]}: </span>
                         <span className={styles.badges}>
                           {report.priority && (
                             <span className={`${styles.badge} ${styles[`tone_${report.priority}`]}`}>
@@ -446,9 +601,6 @@ export default function BugReportsClient() {
                               <span className={styles.srOnly}> приоритет</span>
                             </span>
                           )}
-                          <span className={`${styles.badge} ${styles[`kind_${report.kind}`]}`}>
-                            {BUG_REPORT_KIND_LABELS[report.kind]}
-                          </span>
                           <span className={`${styles.badge} ${styles[`tone_${report.status}`]}`}>
                             {BUG_REPORT_STATUS_LABELS[report.status]}
                           </span>

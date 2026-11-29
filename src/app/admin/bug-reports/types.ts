@@ -34,4 +34,9 @@ export type BugReportListResponse = {
   page: number;
   pageSize: number;
   statusCounts: Record<BugReportStatus, number>;
+  /** Missing when an older server answers. The filters then show no counts. */
+  facets?: Record<"kind" | "topic" | "reporter" | "priority" | "club", BugReportFacet>;
 };
+
+/** Report counts for one filter. `all` counts every value of that filter. */
+export type BugReportFacet = { all: number; values: Record<string, number> };

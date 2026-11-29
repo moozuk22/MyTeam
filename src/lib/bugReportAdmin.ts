@@ -177,7 +177,62 @@ export async function listBugReports(filters: BugReportListFilters) {
   const statusCounts = Object.fromEntries(BUG_REPORT_STATUSES.map((status) => [status, 0])) as Record<BugReportStatus, number>;
   for (const group of groups) statusCounts[group.status] = group._count._all;
 
-  return { items, total, page: filters.page, pageSize, statusCounts };
+  // A second batch keeps the number of parallel queries for one request small.
+  const facets = await bugReportFacets(filters);
+
+  return { items, total, page: filters.page, pageSize, statusCounts, facets };
+}
+
+/** Report counts for one filter. `all` counts every value of that filter, also empty ones. */
+export type BugReportFacet = { all: number; values: Record<string, number> };
+
+export type BugReportFacets = {
+  kind: BugReportFacet;
+  topic: BugReportFacet;
+  reporter: BugReportFacet;
+  /** "none" counts reports without a priority. */
+  priority: BugReportFacet;
+  /** Keys are club IDs. */
+  club: BugReportFacet;
+};
+
+type FacetKey = "kind" | "topic" | "reporter" | "priority" | "clubId";
+
+/**
+ * Counts for each filter option. Each count uses the selected status and every other filter,
+ * but not the filter it belongs to. It shows how many reports that option gives.
+ */
+export async function bugReportFacets(filters: BugReportListFilters): Promise<BugReportFacets> {
+  const whereWithout = (key: FacetKey): Prisma.BugReportWhereInput => {
+    const scope = bugReportWhere({ ...filters, [key]: null });
+    return filters.status ? { ...scope, status: filters.status } : scope;
+  };
+
+  const [kinds, topics, reporters, priorities, clubs] = await Promise.all([
+    prisma.bugReport.groupBy({ by: ["kind"], where: whereWithout("kind"), _count: { _all: true } }),
+    prisma.bugReport.groupBy({ by: ["topic"], where: whereWithout("topic"), _count: { _all: true } }),
+    prisma.bugReport.groupBy({ by: ["reporterType"], where: whereWithout("reporter"), _count: { _all: true } }),
+    prisma.bugReport.groupBy({ by: ["priority"], where: whereWithout("priority"), _count: { _all: true } }),
+    prisma.bugReport.groupBy({ by: ["clubId"], where: whereWithout("clubId"), _count: { _all: true } }),
+  ]);
+
+  const facet = <T>(groups: Array<T & { _count: { _all: number } }>, value: (group: T) => string | null): BugReportFacet => {
+    const result: BugReportFacet = { all: 0, values: {} };
+    for (const group of groups) {
+      result.all += group._count._all;
+      const key = value(group);
+      if (key) result.values[key] = (result.values[key] ?? 0) + group._count._all;
+    }
+    return result;
+  };
+
+  return {
+    kind: facet(kinds, (group) => group.kind),
+    topic: facet(topics, (group) => group.topic),
+    reporter: facet(reporters, (group) => group.reporterType),
+    priority: facet(priorities, (group) => group.priority ?? "none"),
+    club: facet(clubs, (group) => group.clubId),
+  };
 }
 
 /** Clubs that have reports, with their current names, for the club filter. */

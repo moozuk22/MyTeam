@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { publishBugReportChanged } from "@/lib/bugReportEvents";
 import { verifyAdminToken } from "@/lib/adminAuth";
 import {
   BugReportError,
@@ -120,6 +121,7 @@ export async function POST(request: NextRequest) {
 
     const input = parseBugReportForm(form, source);
     const report = await createBugReport(reporter, input, request.headers.get("user-agent"));
+    publishBugReportChanged("created", report.id);
     return NextResponse.json({ id: report.id }, { status: 201 });
   } catch (error) {
     if (error instanceof BugReportError) {
