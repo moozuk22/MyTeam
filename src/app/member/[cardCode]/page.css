@@ -73,6 +73,67 @@
   opacity: 0.7;
 }
 
+.member-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* Same look as the coach "Сигнал" button on the club page. */
+.member-report-btn {
+  position: relative;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+  touch-action: manipulation;
+}
+
+/* Larger touch area without a taller button. */
+.member-report-btn::before {
+  content: "";
+  position: absolute;
+  inset: -5px -2px;
+}
+
+.member-report-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.member-report-btn:focus-visible {
+  outline: 2px solid #32cd32;
+  outline-offset: 2px;
+}
+
+.member-top-actions .member-logout-btn {
+  margin-bottom: 0;
+}
+
+/* Staff also see "Назад" and "Изход". Keep one row on phones with an icon-only button. */
+@media (max-width: 430px) {
+  .member-top-actions--staff .member-report-btn {
+    width: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .member-top-actions--staff .member-report-btn span {
+    display: none;
+  }
+}
+
 /* ── Card shell ── */
 .card-shell {
   position: relative;

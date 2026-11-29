@@ -4604,6 +4604,21 @@
   flex-shrink: 0;
 }
 
+/* Same height as the logout button next to it. */
+.amp-btn--compact.amp-report-btn {
+  position: relative;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 10px;
+}
+
+/* Larger touch area without a taller button. */
+.amp-btn--compact.amp-report-btn::before {
+  content: "";
+  position: absolute;
+  inset: -5px -2px;
+}
+
 /* ── Add to home text variant ── */
 .add-btn--white-text {
   color: #ffffff;

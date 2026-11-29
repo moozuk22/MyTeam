@@ -29,6 +29,7 @@ model Club {
   financeEntries ClubFinanceEntry[]
   facebookPageConnection FacebookPageConnection?
   facebookConnectAttempts FacebookConnectAttempt[]
+  bugReports              BugReport[]
   id                      String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name                    String
   sports                  String?
@@ -214,6 +215,7 @@ model CoachGroup {
   adminPushSubscriptions  AdminPushSubscription[]
   adminNotifications      AdminNotification[]
   trainingPlans           TrainingPlan[]
+  bugReports              BugReport[]
 
   @@index([clubId])
   @@map("coach_groups")
@@ -313,6 +315,7 @@ model Player {
   remainingTrainingCredits     Int                             @default(0) @map("remaining_training_credits")
   limitedTrainingRegistrations LimitedTrainingRegistration[]
   sentMessageRecipients        SentMessageRecipient[]
+  bugReports                   BugReport[]
 
   @@index([billingCoachGroupId])
   @@index([clubId])
@@ -1262,4 +1265,90 @@ model SentMessageRecipient {
   @@index([messageId])
   @@index([playerId, messageId])
   @@map("sent_message_recipients")
+}
+
+enum BugReportReporter {
+  player
+  coach
+  admin
+
+  @@map("bug_report_reporter")
+}
+
+enum BugReportKind {
+  problem
+  suggestion
+
+  @@map("bug_report_kind")
+}
+
+enum BugReportTopic {
+  schedule
+  attendance
+  payments
+  notifications
+  profile
+  players
+  other
+
+  @@map("bug_report_topic")
+}
+
+enum BugReportStatus {
+  new
+  in_progress
+  resolved
+  wont_fix
+
+  @@map("bug_report_status")
+}
+
+/// Problems and suggestions that players and coaches send from the app.
+/// playerId is the player that the report is about: the sender for player
+/// reports, or the open member page for staff reports.
+/// Names are copied at creation, so a report stays readable after deletions.
+model BugReport {
+  id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reporterType   BugReportReporter @map("reporter_type")
+  reporterUserId String?           @map("reporter_user_id")
+  playerId       String?           @map("player_id") @db.Uuid
+  playerName     String?           @map("player_name")
+  clubId         String?           @map("club_id") @db.Uuid
+  clubName       String?           @map("club_name")
+  coachGroupId   String?           @map("coach_group_id") @db.Uuid
+  coachGroupName String?           @map("coach_group_name")
+  kind           BugReportKind     @default(problem)
+  topic          BugReportTopic?
+  description    String
+  pageUrl        String?           @map("page_url")
+  userAgent      String?           @map("user_agent")
+  viewport       String?
+  status         BugReportStatus   @default(new)
+  adminNote      String?           @map("admin_note")
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  player         Player?           @relation(fields: [playerId], references: [id], onDelete: SetNull)
+  club           Club?             @relation(fields: [clubId], references: [id], onDelete: SetNull)
+  coachGroup     CoachGroup?       @relation(fields: [coachGroupId], references: [id], onDelete: SetNull)
+  images         BugReportImage[]
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+  @@index([playerId, createdAt])
+  @@index([reporterUserId, createdAt])
+  @@index([coachGroupId])
+  @@map("bug_reports")
+}
+
+model BugReportImage {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bugReportId   String    @map("bug_report_id") @db.Uuid
+  imageUrl      String    @map("image_url")
+  imagePublicId String    @map("image_public_id")
+  position      Int
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  bugReport     BugReport @relation(fields: [bugReportId], references: [id], onDelete: Cascade)
+
+  @@index([bugReportId, position])
+  @@map("bug_report_images")
 }
