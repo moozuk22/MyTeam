@@ -28,6 +28,7 @@ import { GET } from "./route";
 import { PATCH } from "./[id]/route";
 import { GET as GET_CLUBS } from "./clubs/route";
 import { GET as GET_EVENTS } from "./events/route";
+import { subscribeAdminNotificationEvents } from "@/lib/adminNotificationEvents";
 import { subscribeBugReportEvents } from "@/lib/bugReportEvents";
 
 const REPORT_ID = "5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d";
@@ -137,6 +138,26 @@ describe("PATCH /api/admin/bug-reports/[id]", () => {
     } finally {
       stopGroup();
       stopClub();
+    }
+  });
+
+  it("refreshes the assigned club bell only when the save creates a notification", async () => {
+    const clubId = "8b1f0f4e-3c55-4d1c-9a43-5a7f2f9c1e10";
+    const report = { id: REPORT_ID, status: "club_issue", clubId };
+    mocks.update.mockResolvedValueOnce({ report, resolvedNow: false, notifiedClubId: clubId });
+    mocks.update.mockResolvedValueOnce({ report, resolvedNow: false, notifiedClubId: null });
+    const onClubEvent = vi.fn();
+    const onOtherClubEvent = vi.fn();
+    const stopClub = subscribeAdminNotificationEvents(clubId, onClubEvent);
+    const stopOtherClub = subscribeAdminNotificationEvents("other-club", onOtherClubEvent);
+    try {
+      expect((await PATCH(...patchRequest({ status: "club_issue" }))).status).toBe(200);
+      expect((await PATCH(...patchRequest({ status: "club_issue" }))).status).toBe(200);
+      expect(onClubEvent).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "notification-created", clubId }));
+      expect(onOtherClubEvent).not.toHaveBeenCalled();
+    } finally {
+      stopClub();
+      stopOtherClub();
     }
   });
 
