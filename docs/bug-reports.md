@@ -92,6 +92,9 @@ When the status of a report changes to `resolved`, the person who sent it gets a
 
 Coaches and admins see the **Сигнали от екипа** button on the club page.
 The button shows the number of active reports.
+When an admin saves a change to **За клуба**, an unread notification appears
+on the assigned club or coach group page. Saving the same status again keeps
+the existing notification count.
 The dialog has two tabs, **Активни** and **Решени**, with 10 reports on each page.
 
 - **Scope:** a group page shows only the reports of that group.

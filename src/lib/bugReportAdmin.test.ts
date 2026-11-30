@@ -9,11 +9,13 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   updateMany: vi.fn(),
   findUnique: vi.fn(),
+  createNotification: vi.fn(),
 }));
 vi.mock("@/lib/db", () => {
   const prisma: Record<string, unknown> = {
     bugReport: { findMany: mocks.findMany, count: mocks.count, groupBy: mocks.groupBy, update: mocks.update, updateMany: mocks.updateMany, findUnique: mocks.findUnique },
     club: { findMany: mocks.clubFindMany },
+    adminNotification: { create: mocks.createNotification },
   };
   prisma.$transaction = (run: (tx: unknown) => unknown) => run(prisma);
   return { prisma };
@@ -220,6 +222,7 @@ describe("updateBugReport", () => {
     mocks.update.mockReset().mockResolvedValue({ id: REPORT_ID });
     mocks.updateMany.mockReset().mockResolvedValue({ count: 1 });
     mocks.findUnique.mockReset();
+    mocks.createNotification.mockReset();
   });
 
   it("returns 404 when the report does not exist", async () => {
@@ -273,8 +276,37 @@ describe("updateBugReport", () => {
     expect(await updateBugReport(REPORT_ID, { status: "resolved", expectedStatus: "in_progress", adminNote: "ok" })).toEqual({
       report: { id: REPORT_ID },
       resolvedNow: false,
+      notifiedClubId: null,
     });
     expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ data: { adminNote: "ok" } }));
+  });
+
+  it("creates one notification for the first save that assigns the report to its club", async () => {
+    const groupId = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
+    mocks.update.mockResolvedValue({ id: REPORT_ID, clubId: CLUB_ID, coachGroupId: groupId });
+    mocks.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+    mocks.findUnique.mockResolvedValue({ status: "club_issue" });
+
+    const update = { status: "club_issue", expectedStatus: "new" } as const;
+    expect(await updateBugReport(REPORT_ID, update)).toMatchObject({ notifiedClubId: CLUB_ID });
+    expect(await updateBugReport(REPORT_ID, update)).toMatchObject({ notifiedClubId: null });
+    expect(mocks.createNotification).toHaveBeenCalledExactlyOnceWith({
+      data: {
+        clubId: CLUB_ID,
+        coachGroupId: groupId,
+        type: "bug_report_assigned",
+        title: "Нов сигнал за клуба",
+        body: "Отворете „Сигнали от екипа“, за да видите сигнала.",
+        url: `/admin/members?clubId=${CLUB_ID}&coachGroupId=${groupId}`,
+      },
+    });
+  });
+
+  it("creates no notification when the report has no club", async () => {
+    mocks.update.mockResolvedValue({ id: REPORT_ID, clubId: null });
+
+    expect(await updateBugReport(REPORT_ID, { status: "club_issue" })).toMatchObject({ notifiedClubId: null });
+    expect(mocks.createNotification).not.toHaveBeenCalled();
   });
 
   it("keeps the club resolution when the status does not change", async () => {
@@ -292,16 +324,16 @@ describe("updateBugReport", () => {
   it("gives resolvedNow only for the save that changes the status to resolved", async () => {
     mocks.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
     mocks.findUnique.mockResolvedValue({ status: "resolved" });
-    expect(await updateBugReport(REPORT_ID, { status: "resolved" })).toEqual({ report: { id: REPORT_ID }, resolvedNow: true });
+    expect(await updateBugReport(REPORT_ID, { status: "resolved" })).toEqual({ report: { id: REPORT_ID }, resolvedNow: true, notifiedClubId: null });
     expect(mocks.updateMany).toHaveBeenCalledWith({
       where: { id: REPORT_ID, status: { not: "resolved" } },
       data: { status: "resolved" },
     });
     // A second admin who saves "resolved" too does not tell the reporter again.
-    expect(await updateBugReport(REPORT_ID, { status: "resolved" })).toEqual({ report: { id: REPORT_ID }, resolvedNow: false });
+    expect(await updateBugReport(REPORT_ID, { status: "resolved" })).toEqual({ report: { id: REPORT_ID }, resolvedNow: false, notifiedClubId: null });
   });
 
   it("gives resolvedNow false for other statuses", async () => {
-    expect(await updateBugReport(REPORT_ID, { status: "in_progress" })).toEqual({ report: { id: REPORT_ID }, resolvedNow: false });
+    expect(await updateBugReport(REPORT_ID, { status: "in_progress" })).toEqual({ report: { id: REPORT_ID }, resolvedNow: false, notifiedClubId: null });
   });
 });

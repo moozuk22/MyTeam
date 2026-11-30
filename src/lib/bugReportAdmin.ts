@@ -324,14 +324,14 @@ export function parseBugReportUpdate(body: unknown): BugReportUpdate {
  * - With `expectedStatus`, the status changes only from that status. Otherwise the save gives 409.
  * - `clubResolvedAt` is cleared only when the status really changes to a status other than "resolved".
  */
-export async function updateBugReport(id: string, update: BugReportUpdate): Promise<{ report: AdminBugReport; resolvedNow: boolean }> {
+export async function updateBugReport(id: string, update: BugReportUpdate): Promise<{ report: AdminBugReport; resolvedNow: boolean; notifiedClubId: string | null }> {
   const { expectedStatus, ...fields } = update;
   // The admin did not change the status. Do not write it.
   const status = fields.status !== undefined && fields.status !== expectedStatus ? fields.status : undefined;
   delete fields.status;
   try {
     if (status === undefined) {
-      return { report: await prisma.bugReport.update({ where: { id }, data: fields, select: reportSelect }), resolvedNow: false };
+      return { report: await prisma.bugReport.update({ where: { id }, data: fields, select: reportSelect }), resolvedNow: false, notifiedClubId: null };
     }
     return await prisma.$transaction(async (tx) => {
       const { count } = await tx.bugReport.updateMany({
@@ -349,7 +349,22 @@ export async function updateBugReport(id: string, update: BugReportUpdate): Prom
         }
       }
       const report = await tx.bugReport.update({ where: { id }, data: fields, select: reportSelect });
-      return { report, resolvedNow: status === "resolved" && count === 1 };
+      const notifiedClubId = status === "club_issue" && count === 1 ? report.clubId : null;
+      if (notifiedClubId) {
+        const query = new URLSearchParams({ clubId: notifiedClubId });
+        if (report.coachGroupId) query.set("coachGroupId", report.coachGroupId);
+        await tx.adminNotification.create({
+          data: {
+            clubId: notifiedClubId,
+            coachGroupId: report.coachGroupId,
+            type: "bug_report_assigned",
+            title: "Нов сигнал за клуба",
+            body: "Отворете „Сигнали от екипа“, за да видите сигнала.",
+            url: `/admin/members?${query}`,
+          },
+        });
+      }
+      return { report, resolvedNow: status === "resolved" && count === 1, notifiedClubId };
     });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
