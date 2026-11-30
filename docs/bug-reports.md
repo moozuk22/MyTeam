@@ -20,6 +20,8 @@ A report has a kind (`problem` or `suggestion`), a topic, a description of
 10 to 2000 characters, and up to 3 images (JPEG, PNG, or WebP, up to 9 MB each).
 A player can send 5 reports in one hour. All coaches use one shared login, so the limit for coaches
 counts each club page and each group page on its own (5 in one hour for each). Platform admins have no limit.
+The server counts once before the image upload. It then locks the limit scope (`pg_advisory_xact_lock`),
+counts again, and saves the report in one short transaction. Parallel reports cannot go over the limit.
 The server also keeps the page URL, the screen size, and the browser data.
 `POST /api/bug-reports` accepts the form. `src/lib/bugReports.ts` validates it.
 

@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   destroy: vi.fn(),
   after: vi.fn(),
   notify: vi.fn(),
+  lock: vi.fn(),
 }));
 vi.mock("next/server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/server")>()),
@@ -23,14 +24,17 @@ vi.mock("@/lib/bugReportPush", () => ({ notifyPlatformAdminsOfBugReport: mocks.n
 vi.mock("@/lib/adminAuth", () => ({ verifyAdminToken: mocks.session }));
 vi.mock("@/lib/uploadMessageImage", () => ({ uploadMessageImage: mocks.upload }));
 vi.mock("@/lib/cloudinary", () => ({ cloudinary: { uploader: { destroy: mocks.destroy } } }));
-vi.mock("@/lib/db", () => ({
-  prisma: {
+vi.mock("@/lib/db", () => {
+  const prisma: Record<string, unknown> = {
     card: { findFirst: mocks.card },
     club: { findUnique: mocks.club },
     coachGroup: { findFirst: mocks.group },
     bugReport: { count: mocks.count, create: mocks.create },
-  },
-}));
+    $executeRaw: mocks.lock,
+  };
+  prisma.$transaction = (run: (tx: unknown) => unknown) => run(prisma);
+  return { prisma };
+});
 
 const CLUB_ID = "8b1f0f4e-3c55-4d1c-9a43-5a7f2f9c1e10";
 const OTHER_CLUB_ID = "2f0d8c1a-7b6e-4a5d-8c3b-1e2f3a4b5c6d";
@@ -315,6 +319,40 @@ describe("bug report creation", () => {
     });
     expect(mocks.upload).not.toHaveBeenCalled();
     expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("locks the limit scope, counts again, and saves in one transaction", async () => {
+    mocks.lock.mockResolvedValue(1);
+    expect((await POST(request(playerFields))).status).toBe(201);
+    expect(mocks.lock).toHaveBeenCalledTimes(1);
+    // The lock key is the limit scope of the reporter.
+    expect(mocks.lock.mock.calls[0].slice(1)).toEqual(["bug-report-limit:player:player-1"]);
+    expect(mocks.count).toHaveBeenCalledTimes(2);
+    expect(mocks.lock.mock.invocationCallOrder[0]).toBeLessThan(mocks.count.mock.invocationCallOrder[1]);
+    expect(mocks.count.mock.invocationCallOrder[1]).toBeLessThan(mocks.create.mock.invocationCallOrder[0]);
+  });
+
+  it("rejects a parallel report that passed the first check, and deletes its images", async () => {
+    // Another report of the same player was saved during the upload, so the count under the lock reaches the limit.
+    mocks.count.mockResolvedValueOnce(4).mockResolvedValueOnce(5);
+    const response = await POST(request({ ...playerFields, images: [image()] }));
+    expect(response.status).toBe(429);
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.destroy).toHaveBeenCalledWith("bug-reports/1", expect.any(Object));
+  });
+
+  it("uses the coach scope as the lock key and takes no lock for admins", async () => {
+    mocks.session.mockResolvedValue({ sub: "coach-user", roles: ["coach"] });
+    await POST(request(
+      { source: "staff", clubId: CLUB_ID, coachGroupId: GROUP_ID, description: "Групата не показва деца." },
+      { cookie: "admin_session=token" },
+    ));
+    expect(mocks.lock.mock.calls[0].slice(1)).toEqual([`bug-report-limit:coach:coach-user:${CLUB_ID}:${GROUP_ID}`]);
+
+    mocks.lock.mockClear();
+    mocks.session.mockResolvedValue({ sub: "admin-user", roles: ["admin", "coach"] });
+    expect((await POST(request({ source: "staff", clubId: CLUB_ID, description: "Админът добавя сигнал." }, { cookie: "admin_session=token" }))).status).toBe(201);
+    expect(mocks.lock).not.toHaveBeenCalled();
   });
 
   it("deletes uploaded images when a later upload fails", async () => {

@@ -141,6 +141,14 @@ export function bugReportRateLimitScope(reporter: BugReportReporterContext): Pri
   };
 }
 
+/** One lock key for each limit scope, so parallel reports of the same reporter wait for each other. */
+function bugReportRateLimitKey(reporter: BugReportReporterContext) {
+  if (reporter.reporterType === "player") return `bug-report-limit:player:${reporter.playerId ?? ""}`;
+  return `bug-report-limit:coach:${reporter.reporterUserId ?? ""}:${reporter.clubId ?? ""}:${reporter.coachGroupId ?? ""}`;
+}
+
+const RATE_LIMIT_ERROR = "Изпратихте много сигнали за кратко време. Опитайте отново след час.";
+
 /** Save a report and its images. Remove uploaded images if the report is not saved. */
 export async function createBugReport(
   reporter: BugReportReporterContext,
@@ -148,12 +156,10 @@ export async function createBugReport(
   userAgent: string | null,
 ) {
   const limitScope = bugReportRateLimitScope(reporter);
-  if (limitScope) {
-    const since = new Date(Date.now() - 60 * 60 * 1000);
-    const recentCount = await prisma.bugReport.count({ where: { createdAt: { gte: since }, ...limitScope } });
-    if (recentCount >= BUG_REPORT_HOURLY_LIMIT) {
-      throw new BugReportError("Изпратихте много сигнали за кратко време. Опитайте отново след час.", 429);
-    }
+  const recentWhere = () => ({ createdAt: { gte: new Date(Date.now() - 60 * 60 * 1000) }, ...limitScope });
+  // A fast check before the upload, so a reporter over the limit does not upload images.
+  if (limitScope && (await prisma.bugReport.count({ where: recentWhere() })) >= BUG_REPORT_HOURLY_LIMIT) {
+    throw new BugReportError(RATE_LIMIT_ERROR, 429);
   }
 
   const uploaded: { imageUrl: string; imagePublicId: string }[] = [];
@@ -167,21 +173,29 @@ export async function createBugReport(
     throw new BugReportError("Неуспешно качване на снимката. Проверете файла и опитайте отново.", 400);
   }
 
+  const data = {
+    ...reporter,
+    kind: input.kind,
+    topic: input.topic,
+    description: input.description,
+    pageUrl: input.pageUrl,
+    viewport: input.viewport,
+    userAgent: userAgent ? userAgent.slice(0, 500) : null,
+    images: {
+      create: uploaded.map((image, position) => ({ ...image, position })),
+    },
+  };
+
   try {
-    return await prisma.bugReport.create({
-      data: {
-        ...reporter,
-        kind: input.kind,
-        topic: input.topic,
-        description: input.description,
-        pageUrl: input.pageUrl,
-        viewport: input.viewport,
-        userAgent: userAgent ? userAgent.slice(0, 500) : null,
-        images: {
-          create: uploaded.map((image, position) => ({ ...image, position })),
-        },
-      },
-      select: { id: true },
+    if (!limitScope) return await prisma.bugReport.create({ data, select: { id: true } });
+    // Parallel reports passed the fast check together. The lock makes them count and save one at a time,
+    // so the limit holds. The transaction has no network calls: the images are already uploaded.
+    return await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${bugReportRateLimitKey(reporter)}, 0))`;
+      if ((await tx.bugReport.count({ where: recentWhere() })) >= BUG_REPORT_HOURLY_LIMIT) {
+        throw new BugReportError(RATE_LIMIT_ERROR, 429);
+      }
+      return tx.bugReport.create({ data, select: { id: true } });
     });
   } catch (error) {
     await deleteUploadedImages(uploaded.map((image) => image.imagePublicId));
