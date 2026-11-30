@@ -711,6 +711,11 @@
   color: rgba(156, 255, 156, 0.75);
 }
 
+.clubResolved {
+  color: #9cff9c;
+  font-weight: 600;
+}
+
 .srOnly {
   position: absolute;
   width: 1px;

@@ -23,6 +23,10 @@ export type BugReportRow = {
   status: BugReportStatus;
   priority: BugReportPriority | null;
   adminNote: string | null;
+  /** The club sees this message. */
+  clubMessage: string | null;
+  /** When the club marked the report as done. */
+  clubResolvedAt: string | null;
   createdAt: string;
   updatedAt: string;
   images: Array<{ id: string; imageUrl: string; position: number }>;
@@ -40,3 +44,25 @@ export type BugReportListResponse = {
 
 /** Report counts for one filter. `all` counts every value of that filter. */
 export type BugReportFacet = { all: number; values: Record<string, number> };
+
+/** One report as the club page gets it. It has no admin note and no device data. */
+export type ClubBugReportRow = Pick<
+  BugReportRow,
+  | "id"
+  | "reporterType"
+  | "playerName"
+  | "coachGroupName"
+  | "kind"
+  | "topic"
+  | "description"
+  | "status"
+  | "clubMessage"
+  | "clubResolvedAt"
+  | "createdAt"
+  | "images"
+>;
+
+export type ClubBugReportListResponse = {
+  items: ClubBugReportRow[];
+  counts: { active: number; resolved: number };
+};

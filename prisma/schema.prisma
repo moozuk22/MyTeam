@@ -1336,6 +1336,8 @@ model BugReport {
   status         BugReportStatus   @default(new)
   priority       BugReportPriority?
   adminNote      String?           @map("admin_note")
+  clubMessage    String?           @map("club_message")
+  clubResolvedAt DateTime?         @map("club_resolved_at") @db.Timestamptz(6)
   createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   player         Player?           @relation(fields: [playerId], references: [id], onDelete: SetNull)
@@ -1349,6 +1351,7 @@ model BugReport {
   @@index([reporterUserId, createdAt])
   @@index([coachGroupId])
   @@index([priority, createdAt(sort: Desc)])
+  @@index([clubId, status, createdAt(sort: Desc)])
   @@map("bug_reports")
 }
 

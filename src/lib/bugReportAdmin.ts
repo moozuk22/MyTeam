@@ -10,6 +10,7 @@ import { prisma } from "@/lib/db";
 import {
   BUG_REPORT_ADMIN_NOTE_MAX,
   BUG_REPORT_ALL_TOPICS,
+  BUG_REPORT_CLUB_MESSAGE_MAX,
   BUG_REPORT_KIND_LABELS,
   BUG_REPORT_PAGE_SIZE,
   BUG_REPORT_PRIORITIES,
@@ -135,6 +136,8 @@ const reportSelect = {
   status: true,
   priority: true,
   adminNote: true,
+  clubMessage: true,
+  clubResolvedAt: true,
   createdAt: true,
   updatedAt: true,
   images: {
@@ -243,7 +246,13 @@ export async function listBugReportClubs() {
   return prisma.club.findMany({ where: { id: { in: ids } }, select: { id: true, name: true }, orderBy: { name: "asc" } });
 }
 
-export type BugReportUpdate = { status?: BugReportStatus; priority?: BugReportPriority | null; adminNote?: string | null };
+export type BugReportUpdate = {
+  status?: BugReportStatus;
+  priority?: BugReportPriority | null;
+  adminNote?: string | null;
+  /** The club sees this message. The admin note stays internal. */
+  clubMessage?: string | null;
+};
 
 export function parseBugReportUpdate(body: unknown): BugReportUpdate {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -270,7 +279,22 @@ export function parseBugReportUpdate(body: unknown): BugReportUpdate {
     }
     update.adminNote = note || null;
   }
-  if (update.status === undefined && update.priority === undefined && update.adminNote === undefined) {
+  if ("clubMessage" in input) {
+    if (input.clubMessage !== null && typeof input.clubMessage !== "string") {
+      throw new BugReportError("Невалидно съобщение.", 400);
+    }
+    const message = typeof input.clubMessage === "string" ? input.clubMessage.trim() : "";
+    if (message.length > BUG_REPORT_CLUB_MESSAGE_MAX) {
+      throw new BugReportError(`Съобщението може да е до ${BUG_REPORT_CLUB_MESSAGE_MAX} символа.`, 400);
+    }
+    update.clubMessage = message || null;
+  }
+  if (
+    update.status === undefined &&
+    update.priority === undefined &&
+    update.adminNote === undefined &&
+    update.clubMessage === undefined
+  ) {
     throw new BugReportError("Няма промени.", 400);
   }
   return update;
@@ -278,7 +302,11 @@ export function parseBugReportUpdate(body: unknown): BugReportUpdate {
 
 export async function updateBugReport(id: string, update: BugReportUpdate): Promise<AdminBugReport> {
   try {
-    return await prisma.bugReport.update({ where: { id }, data: update, select: reportSelect });
+    // "Resolved by the club" is true only while the report stays resolved. Another status,
+    // for example "club_issue" again, makes the report active for the club again.
+    const data: Prisma.BugReportUpdateInput =
+      update.status !== undefined && update.status !== "resolved" ? { ...update, clubResolvedAt: null } : update;
+    return await prisma.bugReport.update({ where: { id }, data, select: reportSelect });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
       throw new BugReportError("Сигналът не е намерен.", 404);

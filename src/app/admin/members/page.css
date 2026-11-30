@@ -4605,6 +4605,17 @@
 }
 
 /* Same height as the logout button next to it. */
+/* Header buttons on the right. They wrap on narrow phones. */
+.amp-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+  margin-left: auto;
+}
+
 .amp-btn--compact.amp-report-btn {
   position: relative;
   height: 34px;

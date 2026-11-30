@@ -191,6 +191,14 @@ describe("parseBugReportUpdate", () => {
     expect(parseBugReportUpdate({ adminNote: null })).toEqual({ adminNote: null });
   });
 
+  it("accepts a trimmed club message and clears an empty one", () => {
+    expect(parseBugReportUpdate({ clubMessage: "  Проверете плащането.  " })).toEqual({ clubMessage: "Проверете плащането." });
+    expect(parseBugReportUpdate({ clubMessage: "   " })).toEqual({ clubMessage: null });
+    expect(parseBugReportUpdate({ clubMessage: null })).toEqual({ clubMessage: null });
+    expect(() => parseBugReportUpdate({ clubMessage: 5 })).toThrow("Невалидно съобщение.");
+    expect(() => parseBugReportUpdate({ clubMessage: "a".repeat(1001) })).toThrow("до 1000 символа");
+  });
+
   it("rejects bad input", () => {
     expect(() => parseBugReportUpdate(null)).toThrow("Невалидни данни.");
     expect(() => parseBugReportUpdate([])).toThrow("Невалидни данни.");
@@ -211,10 +219,26 @@ describe("updateBugReport", () => {
 
   it("saves only the given fields", async () => {
     mocks.update.mockResolvedValue({ id: REPORT_ID });
-    await updateBugReport(REPORT_ID, { status: "in_progress" });
+    await updateBugReport(REPORT_ID, { priority: "high", clubMessage: "Отбележете плащането." });
     expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: REPORT_ID },
-      data: { status: "in_progress" },
+      data: { priority: "high", clubMessage: "Отбележете плащането." },
+    }));
+  });
+
+  it("makes the report active for the club again when the status is not resolved", async () => {
+    mocks.update.mockResolvedValue({ id: REPORT_ID });
+    await updateBugReport(REPORT_ID, { status: "club_issue" });
+    expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: { status: "club_issue", clubResolvedAt: null },
+    }));
+  });
+
+  it("keeps the club resolution when the status stays resolved", async () => {
+    mocks.update.mockResolvedValue({ id: REPORT_ID });
+    await updateBugReport(REPORT_ID, { status: "resolved", adminNote: "ok" });
+    expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: { status: "resolved", adminNote: "ok" },
     }));
   });
 });

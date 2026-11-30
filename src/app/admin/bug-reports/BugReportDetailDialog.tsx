@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import { applyCloudinaryTransformToUrl } from "@/lib/cloudinaryImagePath";
 import {
   BUG_REPORT_ADMIN_NOTE_MAX,
+  BUG_REPORT_CLUB_MESSAGE_MAX,
   BUG_REPORT_KIND_LABELS,
   BUG_REPORT_PRIORITIES,
   BUG_REPORT_PRIORITY_LABELS,
@@ -81,13 +82,22 @@ function DetailBody({
   onSaved: (report: BugReportRow) => void;
 }) {
   const noteId = useId();
+  const clubMessageId = useId();
+  const clubMessageHintId = useId();
   const [status, setStatus] = useState<BugReportStatus>(report.status);
   const [priority, setPriority] = useState<BugReportPriority | null>(report.priority);
   const [note, setNote] = useState(report.adminNote ?? "");
+  const [clubMessage, setClubMessage] = useState(report.clubMessage ?? "");
   const [error, setError] = useState("");
   const [savedAt, setSavedAt] = useState<string | null>(null);
 
-  const dirty = status !== report.status || priority !== report.priority || note.trim() !== (report.adminNote ?? "");
+  const dirty =
+    status !== report.status ||
+    priority !== report.priority ||
+    note.trim() !== (report.adminNote ?? "") ||
+    clubMessage.trim() !== (report.clubMessage ?? "");
+  // The club sees the message only while the report is "За клуба" or resolved by the club.
+  const showClubMessage = status === "club_issue" || Boolean(report.clubMessage) || Boolean(report.clubResolvedAt);
   const clubHref = bugReportClubHref(report.clubId, null);
   const groupHref = report.coachGroupId ? bugReportClubHref(report.clubId, report.coachGroupId) : null;
 
@@ -100,12 +110,13 @@ function DetailBody({
       const response = await fetch(`/api/admin/bug-reports/${report.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status, priority, adminNote: note }),
+        body: JSON.stringify({ status, priority, adminNote: note, clubMessage }),
       });
       const body = await response.json().catch(() => null);
       if (!response.ok || !body?.report) throw new Error(body?.error || "Промените не бяха запазени. Опитайте отново.");
       const saved = body.report as BugReportRow;
       setNote(saved.adminNote ?? "");
+      setClubMessage(saved.clubMessage ?? "");
       setSavedAt(saved.updatedAt);
       onSaved(saved);
     } catch (err) {
@@ -168,6 +179,12 @@ function DetailBody({
       )}
 
       <dl className={styles.context}>
+        {report.clubResolvedAt && report.status === "resolved" && (
+          <>
+            <dt>Клубът</dt>
+            <dd className={styles.clubResolved}>Решен от клуба на {formatBugReportDate(report.clubResolvedAt)}</dd>
+          </>
+        )}
         <dt>Подател</dt>
         <dd>{BUG_REPORT_REPORTER_LABELS[report.reporterType]}</dd>
         {report.playerName && (
@@ -246,7 +263,10 @@ function DetailBody({
           ))}
         </div>
         {status === "club_issue" && (
-          <p className={styles.hint}>Клубът трябва да го оправи, не екипът. Например неотбелязано плащане или грешно име.</p>
+          <p className={styles.hint}>
+            Клубът трябва да го оправи, не екипът. Например неотбелязано плащане или грешно име. Клубът го вижда в
+            „Сигнали от екипа“.
+          </p>
         )}
       </fieldset>
 
@@ -266,6 +286,25 @@ function DetailBody({
           ))}
         </div>
       </fieldset>
+
+      {showClubMessage && (
+        <div className={styles.field}>
+          <label htmlFor={clubMessageId} className={styles.label}>
+            Съобщение към клуба
+          </label>
+          <textarea
+            id={clubMessageId}
+            className={styles.textarea}
+            value={clubMessage}
+            maxLength={BUG_REPORT_CLUB_MESSAGE_MAX}
+            disabled={saving}
+            aria-describedby={clubMessageHintId}
+            onChange={(event) => setClubMessage(event.target.value)}
+            placeholder="Например: отбележете плащането за ноември в профила на състезателя."
+          />
+          <p id={clubMessageHintId} className={styles.hint}>Клубът вижда това съобщение. Бележката по-долу остава вътрешна.</p>
+        </div>
+      )}
 
       <div className={styles.field}>
         <label htmlFor={noteId} className={styles.label}>

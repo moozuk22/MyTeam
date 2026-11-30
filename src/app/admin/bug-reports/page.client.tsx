@@ -619,6 +619,9 @@ export default function BugReportsClient() {
                               <span className={styles.srOnly}> снимки</span>
                             </span>
                           )}
+                          {report.clubResolvedAt && report.status === "resolved" && (
+                            <span className={styles.clubResolved}>Решен от клуба</span>
+                          )}
                           {report.adminNote && <span className={styles.noteMark}>Има бележка</span>}
                         </span>
                       </button>

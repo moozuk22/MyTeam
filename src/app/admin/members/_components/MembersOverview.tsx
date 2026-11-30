@@ -5,6 +5,7 @@ import type * as React from "react";
 import { useState } from "react";
 import { MessageSquareWarning } from "lucide-react";
 import { BugReportDialog } from "@/components/BugReportDialog";
+import { ClubBugReportsButton } from "./ClubBugReports";
 import { useRouter, useSearchParams } from "next/navigation";
 import AdminLogoutButton from "@/components/admin/AdminLogoutButton";
 import ClubFinancePanel from "@/app/admin/members/_components/ClubFinancePanel";
@@ -253,7 +254,10 @@ export function MembersOverview({
               <span>Назад</span>
             </button>
           )}
-          <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: "8px" }}>
+          <div className="amp-header-actions">
+            {clubId && (isAdmin || isCoach) && (
+              <ClubBugReportsButton key={`${clubId}:${coachGroupId}`} clubId={clubId} coachGroupId={coachGroupId} />
+            )}
             {canReportProblem && (
               <button
                 type="button"
