@@ -8,10 +8,11 @@ const mocks = vi.hoisted(() => ({
   groupBy: vi.fn(),
   update: vi.fn(),
   updateMany: vi.fn(),
+  findUnique: vi.fn(),
 }));
 vi.mock("@/lib/db", () => {
   const prisma: Record<string, unknown> = {
-    bugReport: { findMany: mocks.findMany, count: mocks.count, groupBy: mocks.groupBy, update: mocks.update, updateMany: mocks.updateMany },
+    bugReport: { findMany: mocks.findMany, count: mocks.count, groupBy: mocks.groupBy, update: mocks.update, updateMany: mocks.updateMany, findUnique: mocks.findUnique },
     club: { findMany: mocks.clubFindMany },
   };
   prisma.$transaction = (run: (tx: unknown) => unknown) => run(prisma);
@@ -180,6 +181,8 @@ describe("parseBugReportUpdate", () => {
 
   it("accepts the club status", () => {
     expect(parseBugReportUpdate({ status: "club_issue" })).toEqual({ status: "club_issue" });
+    expect(parseBugReportUpdate({ status: "club_issue", expectedStatus: "new" })).toEqual({ status: "club_issue", expectedStatus: "new" });
+    expect(() => parseBugReportUpdate({ status: "club_issue", expectedStatus: "old" })).toThrow("Невалиден статус.");
   });
 
   it("accepts a status and a trimmed note", () => {
@@ -213,55 +216,92 @@ describe("parseBugReportUpdate", () => {
 });
 
 describe("updateBugReport", () => {
+  beforeEach(() => {
+    mocks.update.mockReset().mockResolvedValue({ id: REPORT_ID });
+    mocks.updateMany.mockReset().mockResolvedValue({ count: 1 });
+    mocks.findUnique.mockReset();
+  });
+
   it("returns 404 when the report does not exist", async () => {
     mocks.updateMany.mockResolvedValue({ count: 0 });
+    mocks.findUnique.mockResolvedValue(null);
+    await expect(updateBugReport(REPORT_ID, { status: "resolved" })).rejects.toMatchObject({ status: 404 });
     mocks.update.mockRejectedValue(
       new Prisma.PrismaClientKnownRequestError("missing", { code: "P2025", clientVersion: "test" }),
     );
-    await expect(updateBugReport(REPORT_ID, { status: "resolved" })).rejects.toMatchObject({ status: 404 });
+    await expect(updateBugReport(REPORT_ID, { adminNote: "x" })).rejects.toMatchObject({ status: 404 });
   });
 
-  it("saves only the given fields", async () => {
-    mocks.update.mockResolvedValue({ id: REPORT_ID });
+  it("saves only the given fields and does not write the status", async () => {
     await updateBugReport(REPORT_ID, { priority: "high", clubMessage: "Отбележете плащането." });
     expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: REPORT_ID },
       data: { priority: "high", clubMessage: "Отбележете плащането." },
     }));
+    expect(mocks.updateMany).not.toHaveBeenCalled();
   });
 
-  it("makes the report active for the club again when the status is not resolved", async () => {
-    mocks.update.mockResolvedValue({ id: REPORT_ID });
-    await updateBugReport(REPORT_ID, { status: "club_issue" });
-    expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({
+  it("does not write the status when it is the same as the expected status", async () => {
+    // The admin saved a note and sent the status that the dialog shows. A coach can have marked
+    // the report as done meanwhile. The note must not undo that.
+    await updateBugReport(REPORT_ID, { status: "club_issue", expectedStatus: "club_issue", adminNote: "бележка" });
+    expect(mocks.updateMany).not.toHaveBeenCalled();
+    expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ data: { adminNote: "бележка" } }));
+  });
+
+  it("makes the report active for the club again when the status changes to another status", async () => {
+    await updateBugReport(REPORT_ID, { status: "club_issue", expectedStatus: "resolved" });
+    expect(mocks.updateMany).toHaveBeenCalledWith({
+      where: { id: REPORT_ID, status: "resolved" },
       data: { status: "club_issue", clubResolvedAt: null },
-    }));
+    });
   });
 
-  it("keeps the club resolution when the status stays resolved", async () => {
-    mocks.update.mockResolvedValue({ id: REPORT_ID });
+  it("gives 409 and changes nothing when another person changed the status first", async () => {
+    // The dialog opened as club_issue. The club marked the report as done before the admin saved.
     mocks.updateMany.mockResolvedValue({ count: 0 });
-    await updateBugReport(REPORT_ID, { status: "resolved", adminNote: "ok" });
-    expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({
-      data: { status: "resolved", adminNote: "ok" },
-    }));
+    mocks.findUnique.mockResolvedValue({ status: "resolved" });
+    await expect(
+      updateBugReport(REPORT_ID, { status: "in_progress", expectedStatus: "club_issue", adminNote: "x" }),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it("accepts the save when another person set the same status first, without a second push", async () => {
+    mocks.updateMany.mockResolvedValue({ count: 0 });
+    mocks.findUnique.mockResolvedValue({ status: "resolved" });
+    expect(await updateBugReport(REPORT_ID, { status: "resolved", expectedStatus: "in_progress", adminNote: "ok" })).toEqual({
+      report: { id: REPORT_ID },
+      resolvedNow: false,
+    });
+    expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ data: { adminNote: "ok" } }));
+  });
+
+  it("keeps the club resolution when the status does not change", async () => {
+    mocks.updateMany.mockResolvedValue({ count: 0 });
+    mocks.findUnique.mockResolvedValue({ status: "club_issue" });
+    await updateBugReport(REPORT_ID, { status: "club_issue" });
+    // Without expectedStatus, the status changes only when it is different. Nothing is cleared otherwise.
+    expect(mocks.updateMany).toHaveBeenCalledWith({
+      where: { id: REPORT_ID, status: { not: "club_issue" } },
+      data: { status: "club_issue", clubResolvedAt: null },
+    });
+    expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ data: {} }));
   });
 
   it("gives resolvedNow only for the save that changes the status to resolved", async () => {
-    mocks.update.mockResolvedValue({ id: REPORT_ID });
     mocks.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+    mocks.findUnique.mockResolvedValue({ status: "resolved" });
     expect(await updateBugReport(REPORT_ID, { status: "resolved" })).toEqual({ report: { id: REPORT_ID }, resolvedNow: true });
     expect(mocks.updateMany).toHaveBeenCalledWith({
       where: { id: REPORT_ID, status: { not: "resolved" } },
       data: { status: "resolved" },
     });
-    // A second admin who saves "resolved" too, or a later save, does not tell the reporter again.
+    // A second admin who saves "resolved" too does not tell the reporter again.
     expect(await updateBugReport(REPORT_ID, { status: "resolved" })).toEqual({ report: { id: REPORT_ID }, resolvedNow: false });
   });
 
-  it("does not check the status change for other saves", async () => {
-    mocks.update.mockResolvedValue({ id: REPORT_ID });
+  it("gives resolvedNow false for other statuses", async () => {
     expect(await updateBugReport(REPORT_ID, { status: "in_progress" })).toEqual({ report: { id: REPORT_ID }, resolvedNow: false });
-    expect(mocks.updateMany).not.toHaveBeenCalled();
   });
 });

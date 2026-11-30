@@ -18,7 +18,8 @@ for example a payment or the data of a player.
 
 A report has a kind (`problem` or `suggestion`), a topic, a description of
 10 to 2000 characters, and up to 3 images (JPEG, PNG, or WebP, up to 9 MB each).
-One player card or one staff account can send 5 reports in one hour.
+A player can send 5 reports in one hour. All coaches use one shared login, so the limit for coaches
+counts each club page and each group page on its own (5 in one hour for each). Platform admins have no limit.
 The server also keeps the page URL, the screen size, and the browser data.
 `POST /api/bug-reports` accepts the form. `src/lib/bugReports.ts` validates it.
 
@@ -32,6 +33,10 @@ Coaches cannot open it.
   Each filter shows the number of reports for each option.
 - The detail dialog changes the status, the priority, the internal note
   (`adminNote`), and the message to the club (`clubMessage`).
+  It sends only the fields that the admin changed. A saved note does not write back the status.
+- When the admin changes the status, the dialog also sends `expectedStatus` (the status that it showed).
+  When another person changed the status first, for example the club pressed **Готово**,
+  the server returns 409 and changes nothing. The admin closes the report and opens it again.
 - The page updates live through `GET /api/admin/bug-reports/events` (see Live Updates in `AGENTS.md`).
 
 | Status | Label | Meaning |
@@ -108,6 +113,18 @@ The club presses **Готово**, then **Потвърди**. The server sets th
 - When the team sets a status other than `resolved`, the server clears `clubResolvedAt`.
   When the team sets `club_issue` again, the report is active for the club again.
 
+### Live updates
+
+The club page opens one stream: `GET /api/admin/clubs/[id]/bug-reports/events?coachGroupId=`.
+It has the same access rules as the list. It gets only the changes of the reports in its scope.
+An admin change and a club **Готово** publish the event (`publishBugReportChanged` with the scope of the report).
+A new report does not, because a new report is not for the club yet.
+
+- The count on the button updates at once.
+- In the open dialog, the list does not change under the user. A notice „Има промени в сигналите.“
+  with **Обнови** loads the list again. An empty list or an error loads at once.
+- A press of **Готово** in the same dialog does not show the notice.
+
 ### API
 
 All routes check the session (`admin` or `coach` role), the club, and that the
@@ -125,4 +142,3 @@ The club logic is in `src/lib/clubBugReports.ts`. The admin logic is in `src/lib
 
 - Coach logins are not bound to one club. A coach can open the reports of each club page
   that the coach can open. This is the same rule as the other club pages.
-- The club count and dialog do not update live yet. The count updates when the dialog closes.

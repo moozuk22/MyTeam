@@ -1,17 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type RefObject } from "react";
 import { CheckCircle2, ChevronLeft, ChevronRight, ImageIcon, Inbox } from "lucide-react";
 import { applyCloudinaryTransformToUrl } from "@/lib/cloudinaryImagePath";
 import { BUG_REPORT_KIND_LABELS, BUG_REPORT_TOPIC_LABELS } from "@/lib/bugReportOptions";
 import { formatBugReportDate, lastBugReportPage } from "@/app/admin/bug-reports/bugReportFormat";
 import type { ClubBugReportListResponse, ClubBugReportRow } from "@/app/admin/bug-reports/types";
 import { useClubBugReportCount, type ClubBugReportCounts } from "../_hooks/useClubBugReportCount";
+import { useClubBugReportEvents } from "../_hooks/useClubBugReportEvents";
 import { SkeletonLine } from "./FinanceSkeleton";
 import { XIcon } from "./members-page-icons";
 import styles from "./ClubBugReports.module.css";
 
 type View = "active" | "resolved";
+
+/** The open dialog handles a live change. It returns true when it loaded the counts too. */
+type LiveHandler = (change: { reportIds: string[]; missed: boolean }) => boolean;
 
 function reportsUrl(clubId: string, coachGroupId: string, view: View, page: number) {
   const params = new URLSearchParams({ view, page: String(page) });
@@ -32,6 +36,11 @@ export function ClubBugReportsButton({ clubId, coachGroupId }: { clubId: string;
   const [open, setOpen] = useState(false);
   const { counts, setCounts, refresh } = useClubBugReportCount(clubId, coachGroupId, true);
   const active = counts?.active ?? 0;
+  const liveRef = useRef<LiveHandler | null>(null);
+  // Live changes from the team or from other coaches. The count updates at once.
+  useClubBugReportEvents(clubId, coachGroupId, true, (change) => {
+    if (!liveRef.current?.(change)) void refresh();
+  });
 
   return (
     <>
@@ -55,6 +64,7 @@ export function ClubBugReportsButton({ clubId, coachGroupId }: { clubId: string;
           coachGroupId={coachGroupId}
           counts={counts}
           onCounts={setCounts}
+          liveRef={liveRef}
           onClose={() => {
             setOpen(false);
             void refresh();
@@ -70,12 +80,14 @@ function ClubBugReportsDialog({
   coachGroupId,
   counts,
   onCounts,
+  liveRef,
   onClose,
 }: {
   clubId: string;
   coachGroupId: string;
   counts: ClubBugReportCounts | null;
   onCounts: (counts: ClubBugReportCounts) => void;
+  liveRef: RefObject<LiveHandler | null>;
   onClose: () => void;
 }) {
   const titleId = useId();
@@ -92,6 +104,10 @@ function ClubBugReportsDialog({
   const [savingId, setSavingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<{ id: string; message: string } | null>(null);
   const [doneMessage, setDoneMessage] = useState("");
+  // Changes from other people that the list does not show yet.
+  const [liveNotice, setLiveNotice] = useState(false);
+  // Reports that this dialog marked as done. Their live events are not news for this user.
+  const ownChangesRef = useRef(new Set<string>());
 
   // Each load aborts the one before it, so an old answer never replaces the page that the user opened.
   const load = useCallback(async () => {
@@ -114,6 +130,7 @@ function ClubBugReportsDialog({
       }
       setItems(body.items);
       setPageSize(body.pageSize);
+      setLiveNotice(false);
     } catch (err) {
       if (signal.aborted) return;
       setError(err instanceof Error ? err.message : "Сигналите не бяха заредени.");
@@ -124,6 +141,38 @@ function ClubBugReportsDialog({
     void load();
     return () => controllerRef.current?.abort();
   }, [load, reloadKey]);
+
+  // Live changes: the counts update at once. The list does not change under the user:
+  // a notice asks first. An empty list, an error, or a load in progress loads at once.
+  const listStateRef = useRef({ items, error });
+  useEffect(() => {
+    listStateRef.current = { items, error };
+  }, [items, error]);
+  useEffect(() => {
+    liveRef.current = ({ reportIds, missed }) => {
+      const news = missed || reportIds.some((id) => !ownChangesRef.current.has(id));
+      if (!news) return false;
+      const { items: shown, error: failed } = listStateRef.current;
+      if (!shown || shown.length === 0 || failed) {
+        setError("");
+        void load();
+        return true;
+      }
+      setLiveNotice(true);
+      return false;
+    };
+    return () => {
+      liveRef.current = null;
+    };
+  }, [liveRef, load]);
+
+  const showLiveChanges = () => {
+    setLiveNotice(false);
+    setConfirmingId(null);
+    setActionError(null);
+    setDoneMessage("");
+    void load();
+  };
 
   // The parent gives a new onClose on each render. A ref keeps the effect below to one run.
   const onCloseRef = useRef(onClose);
@@ -181,6 +230,7 @@ function ClubBugReportsDialog({
     setSavingId(report.id);
     setActionError(null);
     setDoneMessage("");
+    ownChangesRef.current.add(report.id);
     try {
       const response = await fetch(`/api/admin/clubs/${encodeURIComponent(clubId)}/bug-reports/${report.id}`, {
         method: "PATCH",
@@ -242,6 +292,15 @@ function ClubBugReportsDialog({
               </button>
             ))}
           </div>
+
+          {liveNotice && (
+            <div className={styles.liveNotice} role="status">
+              <span>Има промени в сигналите.</span>
+              <button type="button" className={`amp-btn amp-btn--ghost ${styles.actionButton}`} onClick={showLiveChanges}>
+                Обнови
+              </button>
+            </div>
+          )}
 
           {doneMessage && (
             <p className={styles.success} role="status">

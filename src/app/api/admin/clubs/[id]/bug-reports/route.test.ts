@@ -123,7 +123,8 @@ describe("PATCH /api/admin/clubs/[id]/bug-reports/[reportId]", () => {
     const response = await PATCH(...patchRequest({ done: true, coachGroupId: GROUP_ID }));
     expect(response.status).toBe(200);
     expect(mocks.markDone).toHaveBeenCalledWith(REPORT_ID, { clubId: CLUB_ID, coachGroupId: GROUP_ID });
-    expect(mocks.publish).toHaveBeenCalledWith("updated", REPORT_ID);
+    // The live event goes to the admin page and to the club page of this scope.
+    expect(mocks.publish).toHaveBeenCalledWith("updated", REPORT_ID, { clubId: CLUB_ID, coachGroupId: GROUP_ID });
   });
 
   it("tells the reporter after the response that the club resolved the report", async () => {

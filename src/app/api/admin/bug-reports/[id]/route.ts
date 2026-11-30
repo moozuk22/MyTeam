@@ -30,7 +30,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
   try {
     const { report, resolvedNow } = await updateBugReport(id, parseBugReportUpdate(body));
-    publishBugReportChanged("updated", report.id);
+    publishBugReportChanged("updated", report.id, { clubId: report.clubId, coachGroupId: report.coachGroupId });
     // Only the change to "resolved" tells the reporter. Another save of a resolved report does not.
     if (resolvedNow) after(() => notifyReporterOfResolvedBugReport(report.id, "myteam"));
     return NextResponse.json({ report });

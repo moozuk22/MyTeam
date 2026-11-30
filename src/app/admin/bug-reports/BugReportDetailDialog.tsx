@@ -107,10 +107,19 @@ function DetailBody({
     setError("");
     setSavedAt(null);
     try {
+      // Send only the changed fields. A note must not write back a status that another person changed.
+      const changes: Record<string, unknown> = {};
+      if (status !== report.status) {
+        changes.status = status;
+        changes.expectedStatus = report.status;
+      }
+      if (priority !== report.priority) changes.priority = priority;
+      if (note.trim() !== (report.adminNote ?? "")) changes.adminNote = note;
+      if (clubMessage.trim() !== (report.clubMessage ?? "")) changes.clubMessage = clubMessage;
       const response = await fetch(`/api/admin/bug-reports/${report.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status, priority, adminNote: note, clubMessage }),
+        body: JSON.stringify(changes),
       });
       const body = await response.json().catch(() => null);
       if (!response.ok || !body?.report) throw new Error(body?.error || "Промените не бяха запазени. Опитайте отново.");

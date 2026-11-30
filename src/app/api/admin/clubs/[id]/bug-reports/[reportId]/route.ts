@@ -38,7 +38,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   try {
     const { report, changed } = await markClubBugReportDone(reportId, access.scope);
     if (changed) {
-      publishBugReportChanged("updated", report.id);
+      publishBugReportChanged("updated", report.id, access.scope);
       after(() => notifyReporterOfResolvedBugReport(report.id, "club"));
     }
     return NextResponse.json({ report });

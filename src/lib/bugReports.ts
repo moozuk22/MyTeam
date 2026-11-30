@@ -1,4 +1,4 @@
-import type { BugReportKind, BugReportReporter, BugReportTopic } from "@prisma/client";
+import type { BugReportKind, BugReportReporter, BugReportTopic, Prisma } from "@prisma/client";
 import { cloudinary } from "@/lib/cloudinary";
 import { prisma } from "@/lib/db";
 import { uploadMessageImage } from "@/lib/uploadMessageImage";
@@ -123,23 +123,37 @@ async function deleteUploadedImages(publicIds: string[]) {
   }
 }
 
+/**
+ * Which earlier reports count for the hourly limit. `null` means no limit.
+ * - Player: the reports of the same player.
+ * - Coach: all coaches use one shared login, so the limit counts each club page or group page
+ *   on its own. Otherwise 5 reports from all clubs together stop every coach.
+ * - Platform admin: no limit. Admins also add reports for clubs from the admin page.
+ */
+export function bugReportRateLimitScope(reporter: BugReportReporterContext): Prisma.BugReportWhereInput | null {
+  if (reporter.reporterType === "admin") return null;
+  if (reporter.reporterType === "player") return { reporterType: "player", playerId: reporter.playerId };
+  return {
+    reporterType: "coach",
+    reporterUserId: reporter.reporterUserId,
+    clubId: reporter.clubId,
+    coachGroupId: reporter.coachGroupId,
+  };
+}
+
 /** Save a report and its images. Remove uploaded images if the report is not saved. */
 export async function createBugReport(
   reporter: BugReportReporterContext,
   input: BugReportInput,
   userAgent: string | null,
 ) {
-  const since = new Date(Date.now() - 60 * 60 * 1000);
-  const recentCount = await prisma.bugReport.count({
-    where: {
-      createdAt: { gte: since },
-      ...(reporter.playerId && reporter.reporterType === "player"
-        ? { playerId: reporter.playerId, reporterType: "player" }
-        : { reporterUserId: reporter.reporterUserId ?? "", reporterType: { not: "player" } }),
-    },
-  });
-  if (recentCount >= BUG_REPORT_HOURLY_LIMIT) {
-    throw new BugReportError("Изпратихте много сигнали за кратко време. Опитайте отново след час.", 429);
+  const limitScope = bugReportRateLimitScope(reporter);
+  if (limitScope) {
+    const since = new Date(Date.now() - 60 * 60 * 1000);
+    const recentCount = await prisma.bugReport.count({ where: { createdAt: { gte: since }, ...limitScope } });
+    if (recentCount >= BUG_REPORT_HOURLY_LIMIT) {
+      throw new BugReportError("Изпратихте много сигнали за кратко време. Опитайте отново след час.", 429);
+    }
   }
 
   const uploaded: { imageUrl: string; imagePublicId: string }[] = [];

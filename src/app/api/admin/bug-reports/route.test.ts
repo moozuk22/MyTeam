@@ -121,6 +121,39 @@ describe("PATCH /api/admin/bug-reports/[id]", () => {
     }
   });
 
+  it("sends the live event to the club page of the report scope only", async () => {
+    const CLUB = "8b1f0f4e-3c55-4d1c-9a43-5a7f2f9c1e10";
+    const GROUP = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
+    mocks.update.mockResolvedValueOnce({ report: { id: REPORT_ID, status: "club_issue", clubId: CLUB, coachGroupId: GROUP }, resolvedNow: false });
+    const { subscribeClubBugReportEvents } = await import("@/lib/bugReportEvents");
+    const group: unknown[] = [];
+    const clubLevel: unknown[] = [];
+    const stopGroup = subscribeClubBugReportEvents(CLUB, GROUP, (event) => group.push(event));
+    const stopClub = subscribeClubBugReportEvents(CLUB, null, (event) => clubLevel.push(event));
+    try {
+      expect((await PATCH(...patchRequest({ status: "club_issue" }))).status).toBe(200);
+      expect(group).toEqual([expect.objectContaining({ type: "club-bug-report-changed", reportId: REPORT_ID })]);
+      expect(clubLevel).toEqual([]);
+    } finally {
+      stopGroup();
+      stopClub();
+    }
+  });
+
+  it("passes a status conflict through as 409", async () => {
+    const { BugReportError } = await import("@/lib/bugReports");
+    mocks.update.mockRejectedValueOnce(new BugReportError("Друг човек промени статуса на сигнала.", 409));
+    const events: unknown[] = [];
+    const unsubscribe = subscribeBugReportEvents((event) => events.push(event));
+    try {
+      const response = await PATCH(...patchRequest({ status: "in_progress", expectedStatus: "club_issue" }));
+      expect(response.status).toBe(409);
+      expect(events).toEqual([]);
+    } finally {
+      unsubscribe();
+    }
+  });
+
   it("rejects coaches", async () => {
     mocks.session.mockResolvedValue({ sub: "coach-1", roles: ["coach"] });
     const response = await PATCH(...patchRequest({ status: "resolved" }));

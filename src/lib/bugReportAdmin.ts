@@ -253,6 +253,11 @@ export async function listBugReportClubs() {
 
 export type BugReportUpdate = {
   status?: BugReportStatus;
+  /**
+   * The status that the admin saw when the change started. When another person changed the status
+   * after that, the save gives 409 and does not overwrite their change.
+   */
+  expectedStatus?: BugReportStatus;
   priority?: BugReportPriority | null;
   adminNote?: string | null;
   /** The club sees this message. The admin note stays internal. */
@@ -269,6 +274,10 @@ export function parseBugReportUpdate(body: unknown): BugReportUpdate {
   if ("status" in input) {
     if (!isStatus(input.status)) throw new BugReportError("Невалиден статус.", 400);
     update.status = input.status;
+  }
+  if ("expectedStatus" in input) {
+    if (!isStatus(input.expectedStatus)) throw new BugReportError("Невалиден статус.", 400);
+    update.expectedStatus = input.expectedStatus;
   }
   if ("priority" in input) {
     if (input.priority !== null && !isPriority(input.priority)) throw new BugReportError("Невалиден приоритет.", 400);
@@ -306,26 +315,41 @@ export function parseBugReportUpdate(body: unknown): BugReportUpdate {
 }
 
 /**
- * Saves an admin change. `resolvedNow` is true only for the save that changes the status to
- * "resolved". The conditional update locks the row, so two admins who save "resolved" at the
- * same time do not both get `resolvedNow` (and the reporter gets one push, not two).
+ * Saves an admin change. Only the fields in `update` change, so a save of a note does not
+ * overwrite a status that another person set.
+ *
+ * The status changes with a conditional update, which locks the row:
+ * - `resolvedNow` is true only for the save that changes the status to "resolved". Two admins
+ *   who save "resolved" at the same time do not both get it (the reporter gets one push).
+ * - With `expectedStatus`, the status changes only from that status. Otherwise the save gives 409.
+ * - `clubResolvedAt` is cleared only when the status really changes to a status other than "resolved".
  */
 export async function updateBugReport(id: string, update: BugReportUpdate): Promise<{ report: AdminBugReport; resolvedNow: boolean }> {
+  const { expectedStatus, ...fields } = update;
+  // The admin did not change the status. Do not write it.
+  const status = fields.status !== undefined && fields.status !== expectedStatus ? fields.status : undefined;
+  delete fields.status;
   try {
-    // "Resolved by the club" is true only while the report stays resolved. Another status,
-    // for example "club_issue" again, makes the report active for the club again.
-    const data: Prisma.BugReportUpdateInput =
-      update.status !== undefined && update.status !== "resolved" ? { ...update, clubResolvedAt: null } : update;
-    if (update.status !== "resolved") {
-      return { report: await prisma.bugReport.update({ where: { id }, data, select: reportSelect }), resolvedNow: false };
+    if (status === undefined) {
+      return { report: await prisma.bugReport.update({ where: { id }, data: fields, select: reportSelect }), resolvedNow: false };
     }
     return await prisma.$transaction(async (tx) => {
       const { count } = await tx.bugReport.updateMany({
-        where: { id, status: { not: "resolved" } },
-        data: { status: "resolved" },
+        where: { id, status: expectedStatus ?? { not: status } },
+        // "Resolved by the club" is true only while the report stays resolved. Another status,
+        // for example "club_issue" again, makes the report active for the club again.
+        data: status === "resolved" ? { status } : { status, clubResolvedAt: null },
       });
-      const report = await tx.bugReport.update({ where: { id }, data, select: reportSelect });
-      return { report, resolvedNow: count === 1 };
+      if (count === 0) {
+        const current = await tx.bugReport.findUnique({ where: { id }, select: { status: true } });
+        if (!current) throw new BugReportError("Сигналът не е намерен.", 404);
+        // Another person set the same status first. That is not a conflict.
+        if (current.status !== status) {
+          throw new BugReportError("Друг човек промени статуса на сигнала. Затворете сигнала и го отворете отново.", 409);
+        }
+      }
+      const report = await tx.bugReport.update({ where: { id }, data: fields, select: reportSelect });
+      return { report, resolvedNow: status === "resolved" && count === 1 };
     });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {

@@ -17,6 +17,7 @@ import {
 } from "@/lib/bugReportOptions";
 import BugReportDetailDialog from "./BugReportDetailDialog";
 import { formatBugReportDate, lastBugReportPage } from "./bugReportFormat";
+import { createLiveListRefresher } from "./liveRefresh";
 import type {
   BugReportFacet,
   BugReportKind,
@@ -272,51 +273,27 @@ export default function BugReportsClient() {
   // The counts update at once. The list updates at once only on page 1 with no dialog open.
   // On other pages a bar asks first, so the list does not move while the admin reads it.
   useEffect(() => {
-    let created = 0;
-    // Changes that the list does not show yet. An update of the report open in the dialog is not one:
-    // the dialog shows it, and the list reloads when the dialog closes.
-    let listChanges = 0;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let controller: AbortController | null = null;
+    const refresher = createLiveListRefresher<Filters, BugReportListResponse>({
+      snapshot: () => ({ key: listQuery(filtersRef.current), state: filtersRef.current }),
+      isLoading: () => loadingRef.current,
+      load: (shown, signal) =>
+        fetch(`/api/admin/bug-reports?${listQuery(shown)}`, { cache: "no-store", signal }).then((response) =>
+          response.ok ? (response.json() as Promise<BugReportListResponse>) : null,
+        ),
+      apply: (body, shown, events) => {
+        if (shown.page === 1 && !selectedRef.current) {
+          setData(body);
+          return;
+        }
+        setData((previous) => (previous ? { ...previous, total: body.total, statusCounts: body.statusCounts, facets: body.facets } : previous));
+        if (shown.page === 1 || events.listChanges === 0) {
+          liveSinceOpen.current = true;
+        } else {
+          setLiveChanges((previous) => ({ created: (previous?.created ?? 0) + events.created }));
+        }
+      },
+    });
     let reconnecting = false;
-
-    const refresh = () => {
-      const shown = filtersRef.current;
-      const query = listQuery(shown);
-      const newReports = created;
-      const changesForList = listChanges;
-      created = 0;
-      listChanges = 0;
-      // A filter change already loads new data.
-      if (loadingRef.current) return;
-      controller?.abort();
-      const current = new AbortController();
-      controller = current;
-      fetch(`/api/admin/bug-reports?${query}`, { cache: "no-store", signal: current.signal })
-        .then((response) => (response.ok ? (response.json() as Promise<BugReportListResponse>) : null))
-        .then((body) => {
-          if (!body || loadingRef.current || listQuery(filtersRef.current) !== query) return;
-          if (shown.page === 1 && !selectedRef.current) {
-            setData(body);
-            return;
-          }
-          setData((previous) => (previous ? { ...previous, total: body.total, statusCounts: body.statusCounts, facets: body.facets } : previous));
-          if (shown.page === 1 || changesForList === 0) {
-            liveSinceOpen.current = true;
-          } else {
-            setLiveChanges((previous) => ({ created: (previous?.created ?? 0) + newReports }));
-          }
-        })
-        .catch(() => {
-          // The next event or a manual reload loads the list again.
-        });
-    };
-
-    // Several events in a short time cause one request.
-    const schedule = () => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(refresh, 300);
-    };
 
     const source = new EventSource("/api/admin/bug-reports/events", { withCredentials: true });
     source.onmessage = (event) => {
@@ -327,16 +304,16 @@ export default function BugReportsClient() {
         return;
       }
       if (payload?.type !== "bug-report-changed") return;
-      if (payload.change === "created") created += 1;
-      if (payload.change === "created" || payload.reportId !== selectedRef.current?.id) listChanges += 1;
-      schedule();
+      // An update of the report open in the dialog is not a list change:
+      // the dialog shows it, and the list reloads when the dialog closes.
+      refresher.add({
+        created: payload.change === "created",
+        forList: payload.change === "created" || payload.reportId !== selectedRef.current?.id,
+      });
     };
     source.onopen = () => {
       // Events can be lost while the connection is down.
-      if (reconnecting) {
-        listChanges += 1;
-        schedule();
-      }
+      if (reconnecting) refresher.add({ created: false, forList: true });
       reconnecting = false;
     };
     source.onerror = () => {
@@ -345,8 +322,7 @@ export default function BugReportsClient() {
     };
 
     return () => {
-      if (timer) clearTimeout(timer);
-      controller?.abort();
+      refresher.dispose();
       source.close();
     };
   }, []);

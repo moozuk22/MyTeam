@@ -167,9 +167,32 @@ describe("bug report creation", () => {
       kind: "suggestion",
       topic: "players",
     });
+    // All coaches share one login, so the limit counts each club page on its own.
     expect(mocks.count).toHaveBeenCalledWith({
-      where: expect.objectContaining({ reporterUserId: "coach-user", reporterType: { not: "player" } }),
+      where: { createdAt: { gte: expect.any(Date) }, reporterType: "coach", reporterUserId: "coach-user", clubId: CLUB_ID, coachGroupId: null },
     });
+  });
+
+  it("counts the coach limit for each group page, not for all coaches together", async () => {
+    mocks.session.mockResolvedValue({ sub: "coach-user", roles: ["coach"] });
+    await POST(request(
+      { source: "staff", clubId: CLUB_ID, coachGroupId: GROUP_ID, description: "Групата не показва деца." },
+      { cookie: "admin_session=token" },
+    ));
+    expect(mocks.count).toHaveBeenCalledWith({
+      where: { createdAt: { gte: expect.any(Date) }, reporterType: "coach", reporterUserId: "coach-user", clubId: CLUB_ID, coachGroupId: GROUP_ID },
+    });
+  });
+
+  it("does not limit platform admins", async () => {
+    mocks.session.mockResolvedValue({ sub: "admin-user", roles: ["admin", "coach"] });
+    mocks.count.mockResolvedValue(50);
+    const response = await POST(request(
+      { source: "staff", clubId: CLUB_ID, description: "Админът добавя сигнал за клуба." },
+      { cookie: "admin_session=token" },
+    ));
+    expect(response.status).toBe(201);
+    expect(mocks.count).not.toHaveBeenCalled();
   });
 
   it("saves the coach group when it belongs to the page club", async () => {
@@ -225,7 +248,7 @@ describe("bug report creation", () => {
     expect(JSON.stringify(data)).not.toContain("ABC123");
     // The hourly limit still counts the coach, not the player.
     expect(mocks.count).toHaveBeenCalledWith({
-      where: expect.objectContaining({ reporterUserId: "coach-user", reporterType: { not: "player" } }),
+      where: { createdAt: { gte: expect.any(Date) }, reporterType: "coach", reporterUserId: "coach-user", clubId: CLUB_ID, coachGroupId: GROUP_ID },
     });
   });
 
@@ -287,6 +310,9 @@ describe("bug report creation", () => {
     mocks.count.mockResolvedValue(5);
     const response = await POST(request({ ...playerFields, images: [image()] }));
     expect(response.status).toBe(429);
+    expect(mocks.count).toHaveBeenCalledWith({
+      where: { createdAt: { gte: expect.any(Date) }, reporterType: "player", playerId: "player-1" },
+    });
     expect(mocks.upload).not.toHaveBeenCalled();
     expect(mocks.create).not.toHaveBeenCalled();
   });
