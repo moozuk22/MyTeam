@@ -27,8 +27,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   }
   const { message, audience, clubIds } = body as Record<string, unknown>;
-  if (typeof message !== "string" || !message.trim() || message.trim().length > 1000) {
-    return NextResponse.json({ error: "Въведете съобщение до 1000 символа." }, { status: 400 });
+  if (typeof message !== "string" || !message.trim()) {
+    return NextResponse.json({ error: "Въведете съобщение." }, { status: 400 });
   }
   if (audience !== "all" && audience !== "clubs") {
     return NextResponse.json({ error: "Изберете получатели." }, { status: 400 });

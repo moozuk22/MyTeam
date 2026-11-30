@@ -55,12 +55,19 @@ describe("player notifications", () => {
     expect(await response.json()).toMatchObject({ targetedPlayers: 2, failedPlayers: 0, summary: { total: 0, sent: 0 } });
   });
 
-  it.each([null, [], {}, { audience: "all", message: " " }, { audience: "all", message: "a".repeat(1001) },
+  it.each([null, [], {}, { audience: "all", message: " " },
     { audience: "clubs", message: "Hello", clubIds: [] }, { audience: "clubs", message: "Hello", clubIds: [clubA, 5] },
     { audience: "clubs", message: "Hello", clubIds: ["invalid"] }, { message: "Hello" }])("rejects invalid input %j", async body => {
     expect((await POST(request(body))).status).toBe(400);
     expect(mocks.players).not.toHaveBeenCalled();
     expect(mocks.push).not.toHaveBeenCalled();
+  });
+
+  it("sends a message longer than 1000 characters", async () => {
+    const message = "a".repeat(5000);
+    expect((await POST(request({ audience: "all", message }))).status).toBe(200);
+    expect(mocks.push).toHaveBeenCalledTimes(2);
+    expect(sentHistory).toHaveBeenCalledWith(expect.objectContaining({ body: message }));
   });
 
   it("rejects unknown clubs without sending to a partial selection", async () => {
