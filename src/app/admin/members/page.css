@@ -3452,7 +3452,7 @@
   box-shadow: 0 0 18px rgba(50, 205, 50, 0.2);
 }
 
-/* «Нов изглед» / «Стар изглед» switch: a glow halo breathes around the new layout. */
+/* «Нов изглед» / «Класически изглед» switch: a glow halo breathes around the new layout. */
 .amp-training-layout-btn--new {
   position: relative;
   isolation: isolate;

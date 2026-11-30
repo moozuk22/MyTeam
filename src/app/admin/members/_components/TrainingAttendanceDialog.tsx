@@ -260,7 +260,7 @@ export function TrainingAttendanceDialog({
                     onClick={() => switchTrainingAttendanceLayout("old")}
                     disabled={trainingNoteSaving || trainingDaysEditorSaving}
                   >
-                    Стар изглед
+                    Класически изглед
                   </button>
                 </div>
               )}
