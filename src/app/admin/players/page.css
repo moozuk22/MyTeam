@@ -74,6 +74,48 @@
 
 .mp-reports-btn:hover { background-color: rgba(50,205,50,0.1); }
 
+/* ── Push for new problem reports ── */
+.mp-push-toggle {
+  margin: -16px 0 24px;
+}
+
+.mp-push-toggle-btn {
+  width: 100%;
+  min-height: 44px;
+  height: auto;
+  margin-bottom: 0;
+  justify-content: center;
+  text-align: center;
+}
+
+.mp-push-toggle-btn--on {
+  border-color: rgba(50,205,50,0.6);
+  background: rgba(50,205,50,0.14);
+  color: #9cff9c;
+}
+
+.mp-push-toggle-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.mp-push-toggle-btn:focus-visible {
+  outline: 2px solid #32cd32;
+  outline-offset: 2px;
+}
+
+.mp-push-toggle-note {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: rgba(255,255,255,0.6);
+  text-align: center;
+}
+
+.mp-push-toggle-note--error {
+  color: #ff8a8a;
+}
+
 /* ── Demo box ── */
 .mp-demo-box {
   margin-bottom: 24px;

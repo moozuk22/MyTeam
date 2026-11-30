@@ -120,6 +120,23 @@ model AdminPushSubscription {
   @@map("admin_push_subscriptions")
 }
 
+/// Devices of platform admins that get a push for each new problem report. Not bound to a club.
+model PlatformAdminPushSubscription {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String?  @map("user_id")
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?  @map("user_agent")
+  device    String?
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([isActive])
+  @@map("platform_admin_push_subscriptions")
+}
+
 model ClubTrainingGroupSchedule {
   id                      String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   clubId                  String   @map("club_id") @db.Uuid

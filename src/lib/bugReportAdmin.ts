@@ -305,13 +305,28 @@ export function parseBugReportUpdate(body: unknown): BugReportUpdate {
   return update;
 }
 
-export async function updateBugReport(id: string, update: BugReportUpdate): Promise<AdminBugReport> {
+/**
+ * Saves an admin change. `resolvedNow` is true only for the save that changes the status to
+ * "resolved". The conditional update locks the row, so two admins who save "resolved" at the
+ * same time do not both get `resolvedNow` (and the reporter gets one push, not two).
+ */
+export async function updateBugReport(id: string, update: BugReportUpdate): Promise<{ report: AdminBugReport; resolvedNow: boolean }> {
   try {
     // "Resolved by the club" is true only while the report stays resolved. Another status,
     // for example "club_issue" again, makes the report active for the club again.
     const data: Prisma.BugReportUpdateInput =
       update.status !== undefined && update.status !== "resolved" ? { ...update, clubResolvedAt: null } : update;
-    return await prisma.bugReport.update({ where: { id }, data, select: reportSelect });
+    if (update.status !== "resolved") {
+      return { report: await prisma.bugReport.update({ where: { id }, data, select: reportSelect }), resolvedNow: false };
+    }
+    return await prisma.$transaction(async (tx) => {
+      const { count } = await tx.bugReport.updateMany({
+        where: { id, status: { not: "resolved" } },
+        data: { status: "resolved" },
+      });
+      const report = await tx.bugReport.update({ where: { id }, data, select: reportSelect });
+      return { report, resolvedNow: count === 1 };
+    });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
       throw new BugReportError("Сигналът не е намерен.", 404);

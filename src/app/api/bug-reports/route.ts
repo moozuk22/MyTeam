@@ -1,5 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { publishBugReportChanged } from "@/lib/bugReportEvents";
+import { notifyPlatformAdminsOfBugReport } from "@/lib/bugReportPush";
 import { verifyAdminToken } from "@/lib/adminAuth";
 import {
   BugReportError,
@@ -122,6 +123,8 @@ export async function POST(request: NextRequest) {
     const input = parseBugReportForm(form, source);
     const report = await createBugReport(reporter, input, request.headers.get("user-agent"));
     publishBugReportChanged("created", report.id);
+    // Send the push after the response, so a slow push service does not delay the reporter.
+    after(() => notifyPlatformAdminsOfBugReport(reporter, input, report.id));
     return NextResponse.json({ id: report.id }, { status: 201 });
   } catch (error) {
     if (error instanceof BugReportError) {

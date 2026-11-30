@@ -1,7 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { isBugReportId, parseBugReportUpdate, updateBugReport } from "@/lib/bugReportAdmin";
 import { BugReportError } from "@/lib/bugReports";
 import { publishBugReportChanged } from "@/lib/bugReportEvents";
+import { notifyReporterOfResolvedBugReport } from "@/lib/bugReportPush";
 import { hasTrustedOrigin } from "@/lib/requestOrigin";
 import { requirePlatformAdmin } from "../auth";
 
@@ -28,8 +29,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   }
 
   try {
-    const report = await updateBugReport(id, parseBugReportUpdate(body));
+    const { report, resolvedNow } = await updateBugReport(id, parseBugReportUpdate(body));
     publishBugReportChanged("updated", report.id);
+    // Only the change to "resolved" tells the reporter. Another save of a resolved report does not.
+    if (resolvedNow) after(() => notifyReporterOfResolvedBugReport(report.id, "myteam"));
     return NextResponse.json({ report });
   } catch (error) {
     if (error instanceof BugReportError) {

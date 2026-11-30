@@ -7,7 +7,14 @@ const mocks = vi.hoisted(() => ({
   clubs: vi.fn(),
   allClubs: vi.fn(),
   update: vi.fn(),
+  after: vi.fn(),
+  notifyResolved: vi.fn(),
 }));
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: mocks.after,
+}));
+vi.mock("@/lib/bugReportPush", () => ({ notifyReporterOfResolvedBugReport: mocks.notifyResolved }));
 vi.mock("@/lib/adminAuth", () => ({ verifyAdminToken: mocks.session }));
 vi.mock("@/lib/bugReportAdmin", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/bugReportAdmin")>();
@@ -50,7 +57,7 @@ beforeEach(() => {
   vi.stubEnv("APP_BASE_URL", "");
   mocks.session.mockResolvedValue({ sub: "admin-1", roles: ["admin"] });
   mocks.list.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 10, statusCounts: {} });
-  mocks.update.mockResolvedValue({ id: REPORT_ID, status: "resolved" });
+  mocks.update.mockResolvedValue({ report: { id: REPORT_ID, status: "resolved" }, resolvedNow: false });
 });
 
 describe("GET /api/admin/bug-reports", () => {
@@ -87,6 +94,18 @@ describe("PATCH /api/admin/bug-reports/[id]", () => {
     expect(response.status).toBe(200);
     expect(mocks.update).toHaveBeenCalledWith(REPORT_ID, { status: "resolved", adminNote: "готово" });
     expect(await response.json()).toEqual({ report: { id: REPORT_ID, status: "resolved" } });
+  });
+
+  it("tells the reporter after the response only when the save resolves the report", async () => {
+    mocks.update.mockResolvedValueOnce({ report: { id: REPORT_ID, status: "resolved" }, resolvedNow: true });
+    expect((await PATCH(...patchRequest({ status: "resolved" }))).status).toBe(200);
+    expect(mocks.after).toHaveBeenCalledTimes(1);
+    await mocks.after.mock.calls[0][0]();
+    expect(mocks.notifyResolved).toHaveBeenCalledWith(REPORT_ID, "myteam");
+
+    // A note on a report that is already resolved sends nothing.
+    expect((await PATCH(...patchRequest({ status: "resolved", adminNote: "ok" }))).status).toBe(200);
+    expect(mocks.after).toHaveBeenCalledTimes(1);
   });
 
   it("sends a live event after a save, and none when the save fails", async () => {

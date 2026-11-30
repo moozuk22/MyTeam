@@ -12,7 +12,7 @@ const prismaAdmin = prisma as unknown as {
 };
 
 /** These notifications of a coach group are shown only on the page of that coach group, not in the club view. */
-const COACH_PAGE_ONLY_TYPES = ["admin_message", "myteam_message", "weekly_birthdays", "daily_birthdays", "training_microcycle"];
+const COACH_PAGE_ONLY_TYPES = ["admin_message", "myteam_message", "weekly_birthdays", "daily_birthdays", "training_microcycle", "bug_report_resolved"];
 
 export async function saveAdminNotificationHistory(input: {
   clubId: string;

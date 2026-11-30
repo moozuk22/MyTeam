@@ -7,13 +7,16 @@ const mocks = vi.hoisted(() => ({
   count: vi.fn(),
   groupBy: vi.fn(),
   update: vi.fn(),
+  updateMany: vi.fn(),
 }));
-vi.mock("@/lib/db", () => ({
-  prisma: {
-    bugReport: { findMany: mocks.findMany, count: mocks.count, groupBy: mocks.groupBy, update: mocks.update },
+vi.mock("@/lib/db", () => {
+  const prisma: Record<string, unknown> = {
+    bugReport: { findMany: mocks.findMany, count: mocks.count, groupBy: mocks.groupBy, update: mocks.update, updateMany: mocks.updateMany },
     club: { findMany: mocks.clubFindMany },
-  },
-}));
+  };
+  prisma.$transaction = (run: (tx: unknown) => unknown) => run(prisma);
+  return { prisma };
+});
 vi.mock("@/lib/cloudinary", () => ({ cloudinary: { uploader: { destroy: vi.fn() } } }));
 vi.mock("@/lib/uploadMessageImage", () => ({ uploadMessageImage: vi.fn() }));
 
@@ -211,6 +214,7 @@ describe("parseBugReportUpdate", () => {
 
 describe("updateBugReport", () => {
   it("returns 404 when the report does not exist", async () => {
+    mocks.updateMany.mockResolvedValue({ count: 0 });
     mocks.update.mockRejectedValue(
       new Prisma.PrismaClientKnownRequestError("missing", { code: "P2025", clientVersion: "test" }),
     );
@@ -236,9 +240,28 @@ describe("updateBugReport", () => {
 
   it("keeps the club resolution when the status stays resolved", async () => {
     mocks.update.mockResolvedValue({ id: REPORT_ID });
+    mocks.updateMany.mockResolvedValue({ count: 0 });
     await updateBugReport(REPORT_ID, { status: "resolved", adminNote: "ok" });
     expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({
       data: { status: "resolved", adminNote: "ok" },
     }));
+  });
+
+  it("gives resolvedNow only for the save that changes the status to resolved", async () => {
+    mocks.update.mockResolvedValue({ id: REPORT_ID });
+    mocks.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+    expect(await updateBugReport(REPORT_ID, { status: "resolved" })).toEqual({ report: { id: REPORT_ID }, resolvedNow: true });
+    expect(mocks.updateMany).toHaveBeenCalledWith({
+      where: { id: REPORT_ID, status: { not: "resolved" } },
+      data: { status: "resolved" },
+    });
+    // A second admin who saves "resolved" too, or a later save, does not tell the reporter again.
+    expect(await updateBugReport(REPORT_ID, { status: "resolved" })).toEqual({ report: { id: REPORT_ID }, resolvedNow: false });
+  });
+
+  it("does not check the status change for other saves", async () => {
+    mocks.update.mockResolvedValue({ id: REPORT_ID });
+    expect(await updateBugReport(REPORT_ID, { status: "in_progress" })).toEqual({ report: { id: REPORT_ID }, resolvedNow: false });
+    expect(mocks.updateMany).not.toHaveBeenCalled();
   });
 });

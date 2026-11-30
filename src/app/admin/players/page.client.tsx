@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import AdminLogoutButton from "@/components/admin/AdminLogoutButton";
 import { DemoNotificationPanel } from "./_components/DemoNotificationPanel";
 import { CoachNotificationPanel } from "./_components/CoachNotificationPanel";
+import { BugReportPushToggle } from "./_components/BugReportPushToggle";
 import {
   BellIcon,
   ChevronRightIcon,
@@ -242,6 +243,8 @@ export default function AdminPlayersPage() {
           </svg>
           Сигнали от потребители
         </button>
+
+        <BugReportPushToggle />
 
         {/* <DemoNotificationPanel clubs={clubs} clubsLoading={clubsLoading} /> */}
 

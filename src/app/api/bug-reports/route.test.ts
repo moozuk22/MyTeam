@@ -12,7 +12,14 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   upload: vi.fn(),
   destroy: vi.fn(),
+  after: vi.fn(),
+  notify: vi.fn(),
 }));
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: mocks.after,
+}));
+vi.mock("@/lib/bugReportPush", () => ({ notifyPlatformAdminsOfBugReport: mocks.notify }));
 vi.mock("@/lib/adminAuth", () => ({ verifyAdminToken: mocks.session }));
 vi.mock("@/lib/uploadMessageImage", () => ({ uploadMessageImage: mocks.upload }));
 vi.mock("@/lib/cloudinary", () => ({ cloudinary: { uploader: { destroy: mocks.destroy } } }));
@@ -117,6 +124,24 @@ describe("bug report creation", () => {
     } finally {
       unsubscribe();
     }
+  });
+
+  it("sends the admin push after the response, and none when the report fails", async () => {
+    expect((await POST(request(playerFields))).status).toBe(201);
+    expect(mocks.after).toHaveBeenCalledTimes(1);
+    expect(mocks.notify).not.toHaveBeenCalled();
+    await mocks.after.mock.calls[0][0]();
+    expect(mocks.notify).toHaveBeenCalledWith(
+      expect.objectContaining({ reporterType: "player", clubName: "ФК Тест" }),
+      expect.objectContaining({ kind: "problem", topic: "payments" }),
+      "report-1",
+    );
+
+    mocks.after.mockClear();
+    mocks.create.mockRejectedValue(new Error("db down"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await POST(request(playerFields))).status).toBe(500);
+    expect(mocks.after).not.toHaveBeenCalled();
   });
 
   it("rejects an inactive or unknown card", async () => {

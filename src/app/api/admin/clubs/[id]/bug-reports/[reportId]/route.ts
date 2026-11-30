@@ -1,6 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { isBugReportId } from "@/lib/bugReportAdmin";
 import { publishBugReportChanged } from "@/lib/bugReportEvents";
+import { notifyReporterOfResolvedBugReport } from "@/lib/bugReportPush";
 import { BugReportError } from "@/lib/bugReports";
 import { markClubBugReportDone } from "@/lib/clubBugReports";
 import { hasTrustedOrigin } from "@/lib/requestOrigin";
@@ -36,7 +37,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
   try {
     const { report, changed } = await markClubBugReportDone(reportId, access.scope);
-    if (changed) publishBugReportChanged("updated", report.id);
+    if (changed) {
+      publishBugReportChanged("updated", report.id);
+      after(() => notifyReporterOfResolvedBugReport(report.id, "club"));
+    }
     return NextResponse.json({ report });
   } catch (error) {
     if (error instanceof BugReportError) {

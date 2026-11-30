@@ -9,7 +9,14 @@ const mocks = vi.hoisted(() => ({
   count: vi.fn(),
   markDone: vi.fn(),
   publish: vi.fn(),
+  after: vi.fn(),
+  notifyResolved: vi.fn(),
 }));
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: mocks.after,
+}));
+vi.mock("@/lib/bugReportPush", () => ({ notifyReporterOfResolvedBugReport: mocks.notifyResolved }));
 vi.mock("@/lib/adminAuth", () => ({ verifyAdminToken: mocks.session }));
 vi.mock("@/lib/db", () => ({
   prisma: { club: { findUnique: mocks.clubFind }, coachGroup: { findFirst: mocks.groupFind } },
@@ -119,11 +126,21 @@ describe("PATCH /api/admin/clubs/[id]/bug-reports/[reportId]", () => {
     expect(mocks.publish).toHaveBeenCalledWith("updated", REPORT_ID);
   });
 
-  it("sends no event when the report was already done", async () => {
+  it("tells the reporter after the response that the club resolved the report", async () => {
+    const response = await PATCH(...patchRequest({ done: true, coachGroupId: GROUP_ID }));
+    expect(response.status).toBe(200);
+    expect(mocks.after).toHaveBeenCalledTimes(1);
+    expect(mocks.notifyResolved).not.toHaveBeenCalled();
+    await mocks.after.mock.calls[0][0]();
+    expect(mocks.notifyResolved).toHaveBeenCalledWith(REPORT_ID, "club");
+  });
+
+  it("sends no event and no push when the report was already done", async () => {
     mocks.markDone.mockResolvedValue({ report: { id: REPORT_ID }, changed: false });
     const response = await PATCH(...patchRequest({ done: true, coachGroupId: null }));
     expect(response.status).toBe(200);
     expect(mocks.publish).not.toHaveBeenCalled();
+    expect(mocks.after).not.toHaveBeenCalled();
   });
 
   it("rejects a request from another origin", async () => {
@@ -143,5 +160,6 @@ describe("PATCH /api/admin/clubs/[id]/bug-reports/[reportId]", () => {
     const response = await PATCH(...patchRequest({ done: true }));
     expect(response.status).toBe(409);
     expect(mocks.publish).not.toHaveBeenCalled();
+    expect(mocks.after).not.toHaveBeenCalled();
   });
 });

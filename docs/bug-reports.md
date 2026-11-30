@@ -42,6 +42,45 @@ Coaches cannot open it.
 | `resolved` | Решен | The work is complete. |
 | `wont_fix` | Отхвърлен | The team does not change anything. |
 
+## Push for new reports
+
+Platform admins can get a push on a device for each new report.
+On `/admin/players`, press **Включи известия за сигнали**. Press it again to turn it off on that device.
+
+- The devices are in `platform_admin_push_subscriptions`. They are not bound to a club,
+  so they do not use `admin_push_subscriptions`.
+- `GET`, `POST`, and `DELETE /api/admin/bug-reports/push-subscription` read, turn on, and turn off
+  the push for one device. Only platform admins can use them. `POST` and `DELETE` check `hasTrustedOrigin`.
+  `POST` accepts only an HTTPS endpoint.
+- `POST /api/bug-reports` sends the push with `after()`, so a slow push service does not delay the reporter.
+  A failed push does not change the saved report. Reports that an admin adds send no push.
+- The push contains the kind, the reporter type, the club, the group, and the topic.
+  It does not contain the description or the player name. A tap opens `/admin/bug-reports`.
+- A device that the push service removed (410, or 404 after one day) is turned off.
+- Turning the push off keeps the browser subscription, because club and member push use it too.
+
+## Push when a report is resolved
+
+When the status of a report changes to `resolved`, the person who sent it gets a push.
+`notifyReporterOfResolvedBugReport` in `src/lib/bugReportPush.ts` sends it with `after()`.
+
+- **Who resolved it:** the push names the club („Клубът „…“ реши сигнала…“) when the club pressed
+  done in „Сигнали от екипа“. It names the MyTeam team („Екипът на MyTeam реши сигнала…“) when a platform admin
+  set the status on `/admin/bug-reports`.
+- **Text:** the title is „Сигналът ви е решен“, or „Предложението ви е изпълнено“ for a suggestion.
+  The body gives the date of the report (Sofia time) and the topic. It does not contain the description.
+- **Player:** the push goes to the devices of the player (`sendPushToMember`) and to the player's notification list
+  (type `bug_report_resolved`). A tap opens `/member/<cardCode>`.
+- **Coach:** the push goes to the devices of the coach group of the report, or of the club when the report has no group
+  (`sendPushToClubAdmins`). It is also saved in the club notification list. A tap opens `/admin/members` for that scope.
+- **No push:** for reports that an admin added, for a coach report without a club, and when the report is
+  not `resolved` any more when the push runs.
+- **One push only:** `updateBugReport` changes the status with a conditional update (`status <> 'resolved'`) in a transaction.
+  Only the save that changes the status gets `resolvedNow`. Two admins who save at the same time send one push.
+  A note on a resolved report sends no push. A club gets `changed: false` for a second press.
+  A report that opens again and is resolved again sends a new push.
+- Other statuses, for example `wont_fix`, send no push.
+
 ## Club view: „Сигнали от екипа“
 
 Coaches and admins see the **Сигнали от екипа** button on the club page.
