@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import AdminLogoutButton from "@/components/admin/AdminLogoutButton";
 import { DemoNotificationPanel } from "./_components/DemoNotificationPanel";
 import { CoachNotificationPanel } from "./_components/CoachNotificationPanel";
+import { BugReportPushToggle } from "./_components/BugReportPushToggle";
 import {
   BellIcon,
   ChevronRightIcon,
@@ -214,6 +215,36 @@ export default function AdminPlayersPage() {
           </svg>
           Изпрати имейл
         </button>
+
+        <button
+          className="mp-reports-btn"
+          style={{
+            width: "100%",
+            justifyContent: "center",
+            marginTop: "-16px",
+          }}
+          type="button"
+          onClick={() => router.push("/admin/bug-reports")}
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            <path d="M12 7v4" />
+            <path d="M12 15h.01" />
+          </svg>
+          Сигнали от потребители
+        </button>
+
+        <BugReportPushToggle />
 
         {/* <DemoNotificationPanel clubs={clubs} clubsLoading={clubsLoading} /> */}
 

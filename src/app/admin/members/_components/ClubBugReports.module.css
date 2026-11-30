@@ -1,0 +1,263 @@
+.trigger {
+  gap: 6px;
+}
+
+.count {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #ff4d4d;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+
+.intro {
+  margin: 0 0 12px;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tab:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.tab:focus-visible,
+.imageLink:focus-visible,
+.actionButton:focus-visible {
+  outline: 2px solid #32cd32;
+  outline-offset: 2px;
+}
+
+.tabActive {
+  border-color: rgba(50, 205, 50, 0.6);
+  background: rgba(50, 205, 50, 0.14);
+  color: #9cff9c;
+}
+
+.tabCount {
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 12px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  min-width: 0;
+}
+
+.skeletonItem {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.description {
+  white-space: pre-wrap;
+}
+
+.images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.imageLink {
+  display: block;
+  width: 72px;
+  height: 72px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+}
+
+.imageLink img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.message {
+  margin-bottom: 8px;
+  padding: 10px;
+  border: 1px solid rgba(201, 168, 76, 0.35);
+  border-radius: 8px;
+  background: rgba(201, 168, 76, 0.1);
+}
+
+.messageLabel {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--accent-gold-color, #c9a84c);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.message p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.imageCount {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.resolved {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  color: #9cff9c;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.actionButton {
+  gap: 6px;
+  min-height: 44px;
+}
+
+.confirm {
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid rgba(50, 205, 50, 0.35);
+  border-radius: 8px;
+  background: rgba(50, 205, 50, 0.08);
+}
+
+.confirm p {
+  margin: 0;
+  color: #d9ffd9;
+}
+
+.confirm .actions {
+  margin-top: 8px;
+}
+
+.success {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(50, 205, 50, 0.45);
+  border-radius: 10px;
+  background: rgba(50, 205, 50, 0.12);
+  color: #d9ffd9;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.liveNotice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 0 0 12px;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid rgba(50, 205, 50, 0.45);
+  border-radius: 10px;
+  background: rgba(50, 205, 50, 0.12);
+  color: #d9ffd9;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  color: #ffb4b4;
+  font-size: 13px;
+}
+
+.error p {
+  margin: 0;
+}
+
+.actionError {
+  margin: 8px 0 0;
+  color: #ffb4b4;
+  font-size: 13px;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.pagination {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.pagination .actionButton {
+  justify-content: center;
+  gap: 4px;
+  padding-inline: 8px;
+}
+
+.pagination svg {
+  flex-shrink: 0;
+}
+
+.pageInfo {
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}

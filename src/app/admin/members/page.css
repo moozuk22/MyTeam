@@ -3452,7 +3452,7 @@
   box-shadow: 0 0 18px rgba(50, 205, 50, 0.2);
 }
 
-/* «Нов изглед» / «Стар изглед» switch: a glow halo breathes around the new layout. */
+/* «Нов изглед» / «Класически изглед» switch: a glow halo breathes around the new layout. */
 .amp-training-layout-btn--new {
   position: relative;
   isolation: isolate;
@@ -4602,6 +4602,32 @@
 
 .amp-btn--compact svg {
   flex-shrink: 0;
+}
+
+/* Same height as the logout button next to it. */
+/* Header buttons on the right. They wrap on narrow phones. */
+.amp-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.amp-btn--compact.amp-report-btn {
+  position: relative;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 10px;
+}
+
+/* Larger touch area without a taller button. */
+.amp-btn--compact.amp-report-btn::before {
+  content: "";
+  position: absolute;
+  inset: -5px -2px;
 }
 
 /* ── Add to home text variant ── */

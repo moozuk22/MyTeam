@@ -26,10 +26,20 @@ Use strict TypeScript and `@/` imports for modules under `src/`. Match surroundi
 Inspect the complete affected workflow before editing: trace UI components, API routes, business logic, Prisma models, and tests. Identify dependencies and side effects, especially for payments, memberships, player management, and notifications. Reuse existing abstractions and conventions. Preserve unrelated behavior and avoid unnecessary refactoring.
 
 ## Performance & Database Efficiency
-Avoid N+1 queries, excessive database calls, and unbounded parallel operations. Paginate or bound queries for potentially large datasets. Keep transactions short and avoid external network calls inside them where possible without weakening atomicity. Minimize unnecessary polling and client requests. Account for Prisma connection-pool capacity and background-job concurrency (see Background Jobs).
+Avoid N+1 queries, excessive database calls, and unbounded parallel operations. Paginate or bound queries for potentially large datasets. Keep transactions short and avoid external network calls inside them where possible without weakening atomicity. Minimize unnecessary polling and client requests; for live data, use server-sent events (see Live Updates). Account for Prisma connection-pool capacity and background-job concurrency (see Background Jobs).
 
 ## API Compatibility
 Inspect all relevant callers before modifying an endpoint. Preserve request/response contracts unless breaking changes are explicitly required; update affected clients and contract tests together when contracts change.
+
+## Live Updates
+When a page must show changes that other users or devices make, use server-sent events (SSE). Do not use polling. Reuse the existing pattern. The reference is `src/lib/bugReportEvents.ts`, `src/app/api/admin/bug-reports/events/route.ts`, and `src/app/admin/bug-reports/page.client.tsx`.
+
+- **Event bus:** each feature has an in-memory bus in `src/lib/` (`adminNotificationEvents.ts`, `memberEvents.ts`, `trainingAttendanceEvents.ts`, `discountUsageEvents.ts`, `bugReportEvents.ts`). Reuse a bus or add one. When only one club or one player may get an event, key the subscribers by that scope, as `adminNotificationEvents.ts` does.
+- **Publish:** publish only after the database write succeeds, outside the transaction. The publish function must never throw: catch and log each subscriber error. An event contains only a type, IDs, and a timestamp. Do not put personal data in it. The client gets the data again from the usual API, which does the access checks.
+- **Stream route:** put it in an `events/route.ts` with `runtime = "nodejs"` and `dynamic = "force-dynamic"`. Check the session and the club or player scope before you open the stream, with the same rules as the read API. Send a `connected` event, then a `ping` every 30 seconds. On `request.signal` abort, clear the timer, unsubscribe, and close the stream. Send `text/event-stream`, `no-store`, and `keep-alive` headers.
+- **Client:** open one `EventSource` for each page and close it on unmount. Debounce events (about 300 ms), then fetch again. Abort the previous request, and ignore a response when the filters changed after the request started. After a reconnect (`onopen` after an error), fetch one time to get the events that the page missed. Do not replace content that the user reads or edits, such as a later page or an open dialog. Update the counts, and show a Bulgarian notice with an action that loads the new data.
+- **Limit:** the buses work only because production runs one PM2 process in fork mode. If production moves to more processes or cluster mode, the events need a shared broker (for example PostgreSQL `LISTEN/NOTIFY`). Do not add one without authorization.
+- **Tests:** test the bus (subscribe, unsubscribe, a subscriber that throws). Test the route: 401 without a session, 403 for a wrong role or scope, the `connected` event, a published event, and the close on abort. Test that each write publishes on success and does not publish on failure.
 
 ## UI/UX & Responsive Design
 These requirements apply to every frontend change:
@@ -118,6 +128,9 @@ PM2 runs `npm start` in fork mode with file watching disabled. Inspect it with `
 - Use Prisma for database access and migrations. Production migrations are applied by the deployment workflow using `DIRECT_URL`.
 - Never run destructive database operations, resets, or seed scripts against production without explicit authorization.
 - Validate schema changes and migrations against development before deployment.
+- Make every schema change with a migration file. Do not use `prisma db push` or manual SQL on a shared database. The migrations must build an empty database from start to end; check new migrations on an empty local database.
+- Never give a real database (development or production) as `--shadow-database-url`, or to any command that resets a database. Prisma empties the shadow database.
+- Do not edit a migration that a database has already applied. `prisma migrate dev` then offers to reset the database. Add a new migration instead.
 
 ### Cloudinary
 MyTeam uses Cloudinary for image uploads, transformations, and deletion. The SDK is configured in `src/lib/cloudinary.ts` using `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`.

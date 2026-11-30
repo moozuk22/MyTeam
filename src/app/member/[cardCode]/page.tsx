@@ -42,6 +42,8 @@ import { MemberReceiptDialog } from "./_components/MemberReceiptDialog";
 import { MemberRulesDialog } from "./_components/MemberRulesDialog";
 import { MemberTrainingConfirmationDialog } from "./_components/MemberTrainingConfirmationDialog";
 import { MemberTrainingDialog } from "./_components/MemberTrainingDialog";
+import { BugReportDialog } from "@/components/BugReportDialog";
+import { MessageSquareWarning } from "lucide-react";
 import {
   type IrisOnlinePayment,
   type LimitedEventInfo,
@@ -94,6 +96,7 @@ export default function MemberCardPage({
   );
   const [pushErrorMessage, setPushErrorMessage] = useState("");
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [bugReportOpen, setBugReportOpen] = useState(false);
   const [instructionsOpen, setInstructionsOpen] = useState(false);
   const [accordionOpen, setAccordionOpen] = useState(false);
   const [activeDiscount, setActiveDiscount] = useState<{
@@ -1893,6 +1896,7 @@ export default function MemberCardPage({
           style={{
             display: "flex",
             justifyContent: isAdmin || isCoach ? "space-between" : "flex-end",
+            flexWrap: "wrap",
             alignItems: "center",
             marginBottom: "12px",
             gap: "12px",
@@ -1918,70 +1922,82 @@ export default function MemberCardPage({
             </button>
           )}
 
-          {(isAdmin || isCoach) && (
+          <div className={`member-top-actions${isAdmin || isCoach ? " member-top-actions--staff" : ""}`}>
             <button
               type="button"
-              className="member-logout-btn"
-              onClick={() => void handleAdminLogout()}
-              disabled={isLoggingOut}
-              aria-label="Изход"
+              className="member-report-btn"
+              onClick={() => setBugReportOpen(true)}
+              aria-label="Докладвай проблем"
             >
-              <LogoutIcon />
-              {isLoggingOut ? "Излизане..." : "Изход"}
+              <MessageSquareWarning size={16} aria-hidden="true" />
+              <span>Сигнал</span>
             </button>
-          )}
 
-          {/* Notification bell icon */}
-          {canUseNotifications && (
-            <button
-              onClick={handleNotificationsPanelOpen}
-              style={{
-                position: "relative",
-                background: "rgba(255,255,255,0.1)",
-                border: "1px solid rgba(255,255,255,0.2)",
-                borderRadius: "50%",
-                width: "44px",
-                height: "44px",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                cursor: "pointer",
-                transition: "all 0.2s ease",
-                color: "#fff",
-              }}
-              onMouseOver={(e) => {
-                e.currentTarget.style.background = "rgba(255,255,255,0.15)";
-                e.currentTarget.style.borderColor = "rgba(50,205,50,0.5)";
-              }}
-              onMouseOut={(e) => {
-                e.currentTarget.style.background = "rgba(255,255,255,0.1)";
-                e.currentTarget.style.borderColor = "rgba(255,255,255,0.2)";
-              }}
-              aria-label="Известия"
-            >
-              <BellIcon size={20} />
-              {unreadCount > 0 && (
-                <span
-                  style={{
-                    position: "absolute",
-                    top: "-4px",
-                    right: "-4px",
-                    background: "#ff3b3b",
-                    color: "#fff",
-                    borderRadius: "999px",
-                    padding: "2px 6px",
-                    fontSize: "10px",
-                    fontWeight: "700",
-                    minWidth: "18px",
-                    textAlign: "center",
-                    boxShadow: "0 2px 4px rgba(0,0,0,0.3)",
-                  }}
-                >
-                  {unreadCount}
-                </span>
-              )}
-            </button>
-          )}
+            {(isAdmin || isCoach) && (
+              <button
+                type="button"
+                className="member-logout-btn"
+                onClick={() => void handleAdminLogout()}
+                disabled={isLoggingOut}
+                aria-label="Изход"
+              >
+                <LogoutIcon />
+                {isLoggingOut ? "Излизане..." : "Изход"}
+              </button>
+            )}
+
+            {/* Notification bell icon */}
+            {canUseNotifications && (
+              <button
+                onClick={handleNotificationsPanelOpen}
+                style={{
+                  position: "relative",
+                  background: "rgba(255,255,255,0.1)",
+                  border: "1px solid rgba(255,255,255,0.2)",
+                  borderRadius: "50%",
+                  width: "44px",
+                  height: "44px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  cursor: "pointer",
+                  transition: "all 0.2s ease",
+                  color: "#fff",
+                }}
+                onMouseOver={(e) => {
+                  e.currentTarget.style.background = "rgba(255,255,255,0.15)";
+                  e.currentTarget.style.borderColor = "rgba(50,205,50,0.5)";
+                }}
+                onMouseOut={(e) => {
+                  e.currentTarget.style.background = "rgba(255,255,255,0.1)";
+                  e.currentTarget.style.borderColor = "rgba(255,255,255,0.2)";
+                }}
+                aria-label="Известия"
+              >
+                <BellIcon size={20} />
+                {unreadCount > 0 && (
+                  <span
+                    style={{
+                      position: "absolute",
+                      top: "-4px",
+                      right: "-4px",
+                      background: "#ff3b3b",
+                      color: "#fff",
+                      borderRadius: "999px",
+                      padding: "2px 6px",
+                      fontSize: "10px",
+                      fontWeight: "700",
+                      minWidth: "18px",
+                      textAlign: "center",
+                      boxShadow: "0 2px 4px rgba(0,0,0,0.3)",
+                    }}
+                  >
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Member card */}
@@ -2758,6 +2774,15 @@ export default function MemberCardPage({
             </div>
           </div>
         </div>
+
+        <BugReportDialog
+          open={bugReportOpen}
+          onClose={() => setBugReportOpen(false)}
+          source={isAdmin || isCoach ? "staff" : "player"}
+          cardCode={normalizedCardCode}
+          clubId={member.clubId}
+          coachGroupId={searchParams.get("coachGroupId")}
+        />
 
         {/* ── Dynamic discount modal ── */}
         <MemberDiscountDialog

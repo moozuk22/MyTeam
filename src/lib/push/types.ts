@@ -13,7 +13,8 @@ export type NotificationTemplateType =
   | "limited_training_promoted"
   | "limited_training_waitlisted"
   | "training_cancelled"
-  | "birthday";
+  | "birthday"
+  | "bug_report_resolved";
 
 export interface PushNotificationPayload {
   image?: string;

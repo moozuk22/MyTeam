@@ -7,7 +7,7 @@ vi.mock("@/components/admin/AdminLogoutButton", () => ({ default: () => null }))
 vi.mock("./ClubFinancePanel", () => ({ default: () => null }));
 vi.mock("./ClubSubscriptionSummary", () => ({ default: () => null }));
 
-const academyId = "7d453063-7ef4-4004-a59a-c20ae89f4cda";
+const academyId = "a484e11d-71fc-4472-a61e-22cf14e73fa4";
 const otherClubId = "12345678-1234-4123-8123-123456789abc";
 const groupId = "3a085f26-7cdb-403e-8856-939ebc006b12";
 

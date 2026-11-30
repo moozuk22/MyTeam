@@ -2,6 +2,10 @@
 
 import { trainingPlanSearch } from "@/lib/exercise/planLocation";
 import type * as React from "react";
+import { useState } from "react";
+import { MessageSquareWarning } from "lucide-react";
+import { BugReportDialog } from "@/components/BugReportDialog";
+import { ClubBugReportsButton } from "./ClubBugReports";
 import { useRouter, useSearchParams } from "next/navigation";
 import AdminLogoutButton from "@/components/admin/AdminLogoutButton";
 import ClubFinancePanel from "@/app/admin/members/_components/ClubFinancePanel";
@@ -224,6 +228,9 @@ export function MembersOverview({
   const { setGuideStep, setGuideOpen } = membersGuide;
   const { openBulkCoachGroupModal } = coachGroupAssignments;
   const showBackButton = isAdmin || (isCoach && Boolean(coachGroupId) && clubId === STOYCHO_STOEV_ACADEMY_CLUB_ID);
+  // Admins read the reports, so only coaches get the report button here.
+  const canReportProblem = isCoach && !isAdmin;
+  const [bugReportOpen, setBugReportOpen] = useState(false);
 
   return (
     <>
@@ -247,10 +254,33 @@ export function MembersOverview({
               <span>Назад</span>
             </button>
           )}
-          <div style={{ marginLeft: "auto" }}>
+          <div className="amp-header-actions">
+            {clubId && (isAdmin || isCoach) && (
+              <ClubBugReportsButton key={`${clubId}:${coachGroupId}`} clubId={clubId} coachGroupId={coachGroupId} />
+            )}
+            {canReportProblem && (
+              <button
+                type="button"
+                className="amp-btn--compact amp-report-btn"
+                onClick={() => setBugReportOpen(true)}
+                aria-label="Докладвай проблем"
+              >
+                <MessageSquareWarning size={16} aria-hidden="true" />
+                <span>Сигнал</span>
+              </button>
+            )}
             <AdminLogoutButton />
           </div>
         </div>
+        {canReportProblem && (
+          <BugReportDialog
+            open={bugReportOpen}
+            onClose={() => setBugReportOpen(false)}
+            source="staff"
+            clubId={clubId || null}
+            coachGroupId={coachGroupId || null}
+          />
+        )}
 
         {clubId && !searchParams.has("coachGroupId") && (
           <ClubSubscriptionSummary key={clubId} clubId={clubId} />
