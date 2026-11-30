@@ -93,7 +93,7 @@ export default function PlayerNotificationForm({ clubs, loading }: {
             </div>
           </div>}
         </div>
-        <textarea className="mp-player-message" aria-label="Съобщение до състезателите" placeholder="Въведете съобщение до състезателите..." value={message} onChange={event => setMessage(event.target.value)} required maxLength={1000} rows={3} />
+        <textarea className="mp-player-message" aria-label="Съобщение до състезателите" placeholder="Въведете съобщение до състезателите..." value={message} onChange={event => setMessage(event.target.value)} required rows={3} />
         <NotificationImageAttachment file={image} onChange={setImage} disabled={sending || loading} />
         <div className="mp-demo-actions">
           <button type="submit" className="mp-demo-btn mp-demo-btn--yellow" disabled={!message.trim() || (audience === "clubs" && !clubIds.length)}>
