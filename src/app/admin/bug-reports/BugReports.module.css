@@ -55,6 +55,23 @@
   min-width: 0;
 }
 
+.titleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.titleRow .title {
+  margin-bottom: 0;
+}
+
+.newReport {
+  flex-shrink: 0;
+  padding: 0 14px;
+}
+
 .title {
   margin: 0 0 8px;
   /* globals.css centres every h1. */
@@ -437,6 +454,12 @@
 }
 
 @media (min-width: 900px) {
+  /* On desktop the button sits next to the title. The right side has the sort field. */
+  .titleRow {
+    justify-content: flex-start;
+    gap: 20px;
+  }
+
   .top {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: "header toolbar" "tabs tabs";

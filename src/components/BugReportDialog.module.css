@@ -220,6 +220,120 @@
   box-shadow: 0 0 0 3px rgba(50, 205, 50, 0.15);
 }
 
+.clubSearch {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.clubSearchIcon {
+  position: absolute;
+  left: 12px;
+  color: rgba(255, 255, 255, 0.45);
+  pointer-events: none;
+}
+
+.clubInput {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 44px 8px 36px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #ffffff;
+  /* 16px stops iOS from zooming in on focus. */
+  font: inherit;
+  font-size: 16px;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.clubInput::placeholder {
+  color: rgba(255, 255, 255, 0.35);
+}
+
+.clubInput:focus {
+  border-color: rgba(50, 205, 50, 0.6);
+  box-shadow: 0 0 0 3px rgba(50, 205, 50, 0.15);
+}
+
+.clubClear {
+  position: absolute;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.6);
+  cursor: pointer;
+}
+
+.clubClear:hover:not(:disabled) {
+  color: #ffffff;
+}
+
+.clubClear:focus-visible {
+  outline: 2px solid #32cd32;
+  outline-offset: -4px;
+  border-radius: 8px;
+}
+
+/* The list opens over the fields below. It does not push them down. */
+.clubList {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  z-index: 5;
+  max-height: 220px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+  background: #151515;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+  list-style: none;
+  overscroll-behavior: contain;
+}
+
+.clubOption {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.clubOptionActive {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.clubOptionSelected {
+  color: #9cff9c;
+  font-weight: 600;
+}
+
+.clubEmpty {
+  padding: 10px 12px;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.fieldHint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.55);
+}
+
 .hint {
   margin: 0;
   font-size: 12px;

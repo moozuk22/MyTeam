@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, ImageIcon, SlidersHorizontal, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ImageIcon, Plus, SlidersHorizontal, X } from "lucide-react";
+import { BugReportDialog } from "@/components/BugReportDialog";
 import { DateInput, formatDateInputValue } from "@/components/DateInput";
 import {
   BUG_REPORT_ALL_TOPICS,
@@ -185,6 +186,10 @@ export default function BugReportsClient() {
   const [reloadKey, setReloadKey] = useState(0);
   const [selected, setSelected] = useState<BugReportRow | null>(null);
   const [clubs, setClubs] = useState<Club[]>([]);
+  const [clubsKey, setClubsKey] = useState(0);
+  const [newReportOpen, setNewReportOpen] = useState(false);
+  // Every club, for the club field of a new report. Loaded the first time the form opens.
+  const [allClubs, setAllClubs] = useState<Club[] | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   // A save can move a report out of the current filters. Reload the list when the dialog closes.
   const savedSinceOpen = useRef(false);
@@ -213,7 +218,26 @@ export default function BugReportsClient() {
         // The club filter stays empty. The other filters still work.
       });
     return () => controller.abort();
-  }, []);
+  }, [clubsKey]);
+
+  const openNewReport = () => {
+    setNewReportOpen(true);
+    if (allClubs) return;
+    fetch("/api/admin/bug-reports/clubs?all=1", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body: { clubs?: Club[] } | null) => {
+        if (Array.isArray(body?.clubs)) setAllClubs(body.clubs);
+      })
+      .catch(() => {
+        // The form then has only "Без клуб". The report can still be sent.
+      });
+  };
+
+  const closeNewReport = () => {
+    setNewReportOpen(false);
+    // A report for a new club adds that club to the club filter. The list itself updates through the live events.
+    setClubsKey((key) => key + 1);
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -393,7 +417,13 @@ export default function BugReportsClient() {
 
         <div className={styles.top}>
           <header className={styles.header}>
-            <h1 className={styles.title}>Сигнали</h1>
+            <div className={styles.titleRow}>
+              <h1 className={styles.title}>Сигнали</h1>
+              <button type="button" className={`${styles.button} ${styles.primary} ${styles.newReport}`} onClick={openNewReport}>
+                <Plus size={16} aria-hidden="true" />
+                Нов сигнал
+              </button>
+            </div>
             <p className={styles.subtitle}>Проблеми и предложения от състезатели и треньори</p>
             <div className={styles.titleLine} />
           </header>
@@ -651,6 +681,7 @@ export default function BugReportsClient() {
       </div>
 
       <BugReportDetailDialog report={selected} onClose={closeDetails} onSaved={handleSaved} />
+      <BugReportDialog open={newReportOpen} onClose={closeNewReport} source="staff" clubOptions={allClubs ?? []} />
     </main>
   );
 }

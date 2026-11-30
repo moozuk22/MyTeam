@@ -220,3 +220,28 @@
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
 }
+
+.pagination {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.pagination .actionButton {
+  justify-content: center;
+  gap: 4px;
+  padding-inline: 8px;
+}
+
+.pagination svg {
+  flex-shrink: 0;
+}
+
+.pageInfo {
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}

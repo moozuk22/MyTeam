@@ -66,4 +66,4 @@ export const BUG_REPORT_REPORTER_LABELS: Record<BugReportReporter, string> = {
 
 export const BUG_REPORT_ADMIN_NOTE_MAX = 2000;
 export const BUG_REPORT_CLUB_MESSAGE_MAX = 1000;
-export const BUG_REPORT_PAGE_SIZE = 20;
+export const BUG_REPORT_PAGE_SIZE = 10;

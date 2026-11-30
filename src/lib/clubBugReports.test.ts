@@ -14,7 +14,7 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/cloudinary", () => ({ cloudinary: { uploader: { destroy: vi.fn() } } }));
 vi.mock("@/lib/uploadMessageImage", () => ({ uploadMessageImage: vi.fn() }));
 
-import { clubBugReportWhere, listClubBugReports, markClubBugReportDone } from "./clubBugReports";
+import { clubBugReportWhere, listClubBugReports, markClubBugReportDone, parseClubBugReportPage } from "./clubBugReports";
 
 const CLUB_ID = "8b1f0f4e-3c55-4d1c-9a43-5a7f2f9c1e10";
 const GROUP_ID = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
@@ -66,8 +66,23 @@ describe("listClubBugReports", () => {
     expect(result.counts).toEqual({ active: 3, resolved: 2 });
     expect(mocks.findMany).toHaveBeenCalledWith(expect.objectContaining({
       orderBy: [{ clubResolvedAt: "desc" }, { id: "desc" }],
-      take: 50,
+      skip: 0,
+      take: 10,
     }));
+    expect(result).toMatchObject({ page: 1, pageSize: 10 });
+  });
+
+  it("skips the reports of the earlier pages", async () => {
+    const result = await listClubBugReports({ clubId: CLUB_ID, coachGroupId: null }, "active", 3);
+    expect(mocks.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 20, take: 10 }));
+    expect(result.page).toBe(3);
+  });
+});
+
+describe("parseClubBugReportPage", () => {
+  it("accepts a page number and sends a bad one to page 1", () => {
+    expect(parseClubBugReportPage("2")).toBe(2);
+    for (const value of [null, "", "0", "-1", "1.5", "abc", "10001"]) expect(parseClubBugReportPage(value)).toBe(1);
   });
 });
 

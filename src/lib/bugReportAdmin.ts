@@ -239,6 +239,11 @@ export async function bugReportFacets(filters: BugReportListFilters): Promise<Bu
 }
 
 /** Clubs that have reports, with their current names, for the club filter. */
+/** Every club, for the club field when an admin adds a report. */
+export async function listAllClubsForBugReports() {
+  return prisma.club.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } });
+}
+
 export async function listBugReportClubs() {
   const groups = await prisma.bugReport.groupBy({ by: ["clubId"], where: { clubId: { not: null } } });
   const ids = groups.map((group) => group.clubId).filter((id): id is string => !!id);

@@ -78,13 +78,13 @@ describe("listBugReports", () => {
 
     expect(mocks.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { kind: "problem", clubId: CLUB_ID, status: "new" },
-      skip: 20,
-      take: 20,
+      skip: 10,
+      take: 10,
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     }));
     expect(mocks.groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: { kind: "problem", clubId: CLUB_ID } }));
     expect(result.statusCounts).toEqual({ new: 40, in_progress: 0, club_issue: 0, resolved: 5, wont_fix: 0 });
-    expect(result).toMatchObject({ total: 45, page: 2, pageSize: 20 });
+    expect(result).toMatchObject({ total: 45, page: 2, pageSize: 10 });
   });
 
   it("does not filter when no filter is set", async () => {

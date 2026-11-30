@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { CheckCircle2, ImageIcon, Inbox } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, ImageIcon, Inbox } from "lucide-react";
 import { applyCloudinaryTransformToUrl } from "@/lib/cloudinaryImagePath";
 import { BUG_REPORT_KIND_LABELS, BUG_REPORT_TOPIC_LABELS } from "@/lib/bugReportOptions";
-import { formatBugReportDate } from "@/app/admin/bug-reports/bugReportFormat";
+import { formatBugReportDate, lastBugReportPage } from "@/app/admin/bug-reports/bugReportFormat";
 import type { ClubBugReportListResponse, ClubBugReportRow } from "@/app/admin/bug-reports/types";
 import { useClubBugReportCount, type ClubBugReportCounts } from "../_hooks/useClubBugReportCount";
 import { SkeletonLine } from "./FinanceSkeleton";
@@ -13,8 +13,8 @@ import styles from "./ClubBugReports.module.css";
 
 type View = "active" | "resolved";
 
-function reportsUrl(clubId: string, coachGroupId: string, view: View) {
-  const params = new URLSearchParams({ view });
+function reportsUrl(clubId: string, coachGroupId: string, view: View, page: number) {
+  const params = new URLSearchParams({ view, page: String(page) });
   if (coachGroupId) params.set("coachGroupId", coachGroupId);
   return `/api/admin/clubs/${encodeURIComponent(clubId)}/bug-reports?${params}`;
 }
@@ -80,7 +80,11 @@ function ClubBugReportsDialog({
 }) {
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const controllerRef = useRef<AbortController | null>(null);
   const [view, setView] = useState<View>("active");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [items, setItems] = useState<ClubBugReportRow[] | null>(null);
   const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
@@ -89,27 +93,36 @@ function ClubBugReportsDialog({
   const [actionError, setActionError] = useState<{ id: string; message: string } | null>(null);
   const [doneMessage, setDoneMessage] = useState("");
 
-  const load = useCallback(
-    async (signal: AbortSignal) => {
-      try {
-        const response = await fetch(reportsUrl(clubId, coachGroupId, view), { cache: "no-store", signal });
-        const body = (await response.json().catch(() => null)) as (ClubBugReportListResponse & { error?: string }) | null;
-        if (signal.aborted) return;
-        if (!response.ok || !body?.items) throw new Error(body?.error || "Сигналите не бяха заредени.");
-        setItems(body.items);
-        onCounts(body.counts);
-      } catch (err) {
-        if (signal.aborted) return;
-        setError(err instanceof Error ? err.message : "Сигналите не бяха заредени.");
+  // Each load aborts the one before it, so an old answer never replaces the page that the user opened.
+  const load = useCallback(async () => {
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    const { signal } = controller;
+    try {
+      const response = await fetch(reportsUrl(clubId, coachGroupId, view, page), { cache: "no-store", signal });
+      const body = (await response.json().catch(() => null)) as (ClubBugReportListResponse & { error?: string }) | null;
+      if (signal.aborted) return;
+      if (!response.ok || !body?.items) throw new Error(body?.error || "Сигналите не бяха заредени.");
+      onCounts(body.counts);
+      const lastPage = lastBugReportPage(view === "active" ? body.counts.active : body.counts.resolved, body.pageSize);
+      if (body.items.length === 0 && page > lastPage) {
+        // The page became empty, for example after the last report on it was marked as done.
+        setItems(null);
+        setPage(lastPage);
+        return;
       }
-    },
-    [clubId, coachGroupId, view, onCounts],
-  );
+      setItems(body.items);
+      setPageSize(body.pageSize);
+    } catch (err) {
+      if (signal.aborted) return;
+      setError(err instanceof Error ? err.message : "Сигналите не бяха заредени.");
+    }
+  }, [clubId, coachGroupId, view, page, onCounts]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    void load(controller.signal);
-    return () => controller.abort();
+    void load();
+    return () => controllerRef.current?.abort();
   }, [load, reloadKey]);
 
   // The parent gives a new onClose on each render. A ref keeps the effect below to one run.
@@ -136,11 +149,25 @@ function ClubBugReportsDialog({
   const switchView = (next: View) => {
     if (next === view) return;
     setView(next);
+    setPage(1);
     setItems(null);
     setError("");
     setConfirmingId(null);
     setActionError(null);
     setDoneMessage("");
+  };
+
+  const goToPage = (next: number) => {
+    setPage(next);
+    setItems(null);
+    setError("");
+    setConfirmingId(null);
+    setActionError(null);
+    setDoneMessage("");
+    // Show the top of the new page.
+    const body = dialogRef.current?.querySelector(".amp-modal-body");
+    if (body) body.scrollTop = 0;
+    if (dialogRef.current) dialogRef.current.scrollTop = 0;
   };
 
   const retry = () => {
@@ -166,6 +193,8 @@ function ClubBugReportsDialog({
       if (counts) onCounts({ active: Math.max(0, counts.active - 1), resolved: counts.resolved + 1 });
       setConfirmingId(null);
       setDoneMessage("Сигналът е отбелязан като решен. Ще го намерите в „Решени“.");
+      // Get the page again, so the next report moves up into it. The list stays visible meanwhile.
+      void load();
     } catch (err) {
       setActionError({ id: report.id, message: err instanceof Error ? err.message : "Промените не бяха запазени. Опитайте отново." });
     } finally {
@@ -174,10 +203,12 @@ function ClubBugReportsDialog({
   };
 
   const loading = items === null && !error;
+  const totalPages = counts ? lastBugReportPage(view === "active" ? counts.active : counts.resolved, pageSize) : 1;
 
   return (
     <div className="amp-overlay amp-overlay--member-notifications" onClick={onClose}>
       <div
+        ref={dialogRef}
         className="amp-modal amp-modal--member-notifications"
         role="dialog"
         aria-modal="true"
@@ -347,6 +378,32 @@ function ClubBugReportsDialog({
                 </li>
               ))}
             </ul>
+          )}
+
+          {!loading && !error && totalPages > 1 && (
+            <nav className={styles.pagination} aria-label="Страници">
+              <button
+                type="button"
+                className={`amp-btn amp-btn--ghost ${styles.actionButton}`}
+                disabled={page <= 1}
+                onClick={() => goToPage(page - 1)}
+              >
+                <ChevronLeft size={16} aria-hidden="true" />
+                Предишна
+              </button>
+              <span className={styles.pageInfo}>
+                {page} / {totalPages}
+              </span>
+              <button
+                type="button"
+                className={`amp-btn amp-btn--ghost ${styles.actionButton}`}
+                disabled={page >= totalPages}
+                onClick={() => goToPage(page + 1)}
+              >
+                Следваща
+                <ChevronRight size={16} aria-hidden="true" />
+              </button>
+            </nav>
           )}
         </div>
       </div>

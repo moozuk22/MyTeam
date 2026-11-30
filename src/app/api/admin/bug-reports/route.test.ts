@@ -5,12 +5,13 @@ const mocks = vi.hoisted(() => ({
   session: vi.fn(),
   list: vi.fn(),
   clubs: vi.fn(),
+  allClubs: vi.fn(),
   update: vi.fn(),
 }));
 vi.mock("@/lib/adminAuth", () => ({ verifyAdminToken: mocks.session }));
 vi.mock("@/lib/bugReportAdmin", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/bugReportAdmin")>();
-  return { ...actual, listBugReports: mocks.list, listBugReportClubs: mocks.clubs, updateBugReport: mocks.update };
+  return { ...actual, listBugReports: mocks.list, listBugReportClubs: mocks.clubs, listAllClubsForBugReports: mocks.allClubs, updateBugReport: mocks.update };
 });
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 vi.mock("@/lib/cloudinary", () => ({ cloudinary: { uploader: { destroy: vi.fn() } } }));
@@ -48,7 +49,7 @@ beforeEach(() => {
   // Compare the origin with the request URL, not with the local .env value.
   vi.stubEnv("APP_BASE_URL", "");
   mocks.session.mockResolvedValue({ sub: "admin-1", roles: ["admin"] });
-  mocks.list.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 20, statusCounts: {} });
+  mocks.list.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 10, statusCounts: {} });
   mocks.update.mockResolvedValue({ id: REPORT_ID, status: "resolved" });
 });
 
@@ -142,12 +143,22 @@ describe("GET /api/admin/bug-reports/clubs", () => {
     const response = await GET_CLUBS(getRequest());
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ clubs: [{ id: "c", name: "Клуб" }] });
+    expect(mocks.allClubs).not.toHaveBeenCalled();
+  });
+
+  it("returns every club with all=1, for a new report", async () => {
+    mocks.allClubs.mockResolvedValue([{ id: "c", name: "Клуб" }, { id: "d", name: "Друг" }]);
+    const response = await GET_CLUBS(new NextRequest(`${BASE}/api/admin/bug-reports/clubs?all=1`, { headers: { cookie: "admin_session=token" } }));
+    expect((await response.json()).clubs).toHaveLength(2);
+    expect(mocks.clubs).not.toHaveBeenCalled();
   });
 
   it("rejects coaches", async () => {
     mocks.session.mockResolvedValue({ sub: "coach-1", roles: ["coach"] });
     expect((await GET_CLUBS(getRequest())).status).toBe(403);
+    expect((await GET_CLUBS(new NextRequest(`${BASE}/api/admin/bug-reports/clubs?all=1`, { headers: { cookie: "admin_session=token" } }))).status).toBe(403);
     expect(mocks.clubs).not.toHaveBeenCalled();
+    expect(mocks.allClubs).not.toHaveBeenCalled();
   });
 });
 

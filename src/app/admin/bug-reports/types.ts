@@ -65,4 +65,6 @@ export type ClubBugReportRow = Pick<
 export type ClubBugReportListResponse = {
   items: ClubBugReportRow[];
   counts: { active: number; resolved: number };
+  page: number;
+  pageSize: number;
 };

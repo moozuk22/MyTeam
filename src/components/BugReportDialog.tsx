@@ -13,6 +13,7 @@ import {
   type BugReportAudience,
 } from "@/lib/bugReportOptions";
 import { MESSAGE_IMAGE_ACCEPT, validateMessageImage } from "@/lib/messageImage";
+import { BugReportClubField } from "./BugReportClubField";
 import styles from "./BugReportDialog.module.css";
 
 type Kind = keyof typeof BUG_REPORT_KIND_LABELS;
@@ -28,6 +29,11 @@ type Props = {
   clubId?: string | null;
   /** Staff reports: the coach group of the open page, as context only. */
   coachGroupId?: string | null;
+  /**
+   * Admin page only: the clubs for an optional club field. When given, the dialog shows the field
+   * and sends the selected club instead of `clubId`.
+   */
+  clubOptions?: Array<{ id: string; name: string }>;
 };
 
 type Attachment = { file: File; previewUrl: string };
@@ -40,12 +46,13 @@ export function BugReportDialog(props: Props) {
   return isBrowser ? createPortal(<BugReportDialogPanel {...props} />, document.body) : null;
 }
 
-export function BugReportDialogPanel({ open, onClose, source, cardCode, clubId, coachGroupId }: Props) {
+export function BugReportDialogPanel({ open, onClose, source, cardCode, clubId, coachGroupId, clubOptions }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
   const descriptionId = useId();
   const hintId = useId();
+  const [selectedClubId, setSelectedClubId] = useState("");
   const [kind, setKind] = useState<Kind>("problem");
   const [topic, setTopic] = useState<Topic | null>(null);
   const [description, setDescription] = useState("");
@@ -68,6 +75,7 @@ export function BugReportDialogPanel({ open, onClose, source, cardCode, clubId, 
       setKind("problem");
       setTopic(null);
       setDescription("");
+      setSelectedClubId("");
       setError("");
       setAttachments((current) => {
         current.forEach((item) => URL.revokeObjectURL(item.previewUrl));
@@ -128,7 +136,8 @@ export function BugReportDialogPanel({ open, onClose, source, cardCode, clubId, 
     form.set("source", source);
     // For staff on a member page, the card tells which player the report is about.
     if (cardCode) form.set("cardCode", cardCode);
-    if (source === "staff" && clubId) form.set("clubId", clubId);
+    const reportClubId = clubOptions ? selectedClubId : clubId;
+    if (source === "staff" && reportClubId) form.set("clubId", reportClubId);
     if (source === "staff" && coachGroupId) form.set("coachGroupId", coachGroupId);
     form.set("kind", kind);
     if (topic) form.set("topic", topic);
@@ -168,7 +177,7 @@ export function BugReportDialogPanel({ open, onClose, source, cardCode, clubId, 
       }}
     >
       <div className={styles.header}>
-        <h2 id={titleId} className={styles.title}>Докладвай проблем</h2>
+        <h2 id={titleId} className={styles.title}>{clubOptions ? "Нов сигнал" : "Докладвай проблем"}</h2>
         <button type="button" className={styles.close} aria-label="Затвори" onClick={close} disabled={submitting}>
           <X size={18} aria-hidden="true" />
         </button>
@@ -176,8 +185,17 @@ export function BugReportDialogPanel({ open, onClose, source, cardCode, clubId, 
 
       {sent ? (
         <div className={styles.success} role="status">
-          <p className={styles.successTitle}>Благодарим! Получихме сигнала.</p>
-          <p className={styles.successText}>Ще го прегледаме възможно най-скоро.</p>
+          {clubOptions ? (
+            <>
+              <p className={styles.successTitle}>Сигналът е добавен.</p>
+              <p className={styles.successText}>Ще го намерите в „Нов“.</p>
+            </>
+          ) : (
+            <>
+              <p className={styles.successTitle}>Благодарим! Получихме сигнала.</p>
+              <p className={styles.successText}>Ще го прегледаме възможно най-скоро.</p>
+            </>
+          )}
           <button type="button" className={`${styles.button} ${styles.primary}`} onClick={close}>
             Затвори
           </button>
@@ -202,6 +220,10 @@ export function BugReportDialogPanel({ open, onClose, source, cardCode, clubId, 
               ))}
             </div>
           </fieldset>
+
+          {clubOptions && (
+            <BugReportClubField clubs={clubOptions} value={selectedClubId} onChange={setSelectedClubId} disabled={submitting} />
+          )}
 
           <fieldset className={styles.fieldset}>
             <legend className={styles.label}>Тема (по избор)</legend>

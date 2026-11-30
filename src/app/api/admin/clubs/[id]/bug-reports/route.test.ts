@@ -14,7 +14,8 @@ vi.mock("@/lib/adminAuth", () => ({ verifyAdminToken: mocks.session }));
 vi.mock("@/lib/db", () => ({
   prisma: { club: { findUnique: mocks.clubFind }, coachGroup: { findFirst: mocks.groupFind } },
 }));
-vi.mock("@/lib/clubBugReports", () => ({
+vi.mock("@/lib/clubBugReports", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/clubBugReports")>()),
   listClubBugReports: mocks.list,
   countClubBugReports: mocks.count,
   markClubBugReportDone: mocks.markDone,
@@ -74,13 +75,20 @@ describe("GET /api/admin/clubs/[id]/bug-reports", () => {
   it("lists the active reports of the club level for a coach", async () => {
     const response = await GET(...getRequest());
     expect(response.status).toBe(200);
-    expect(mocks.list).toHaveBeenCalledWith({ clubId: CLUB_ID, coachGroupId: null }, "active");
+    expect(mocks.list).toHaveBeenCalledWith({ clubId: CLUB_ID, coachGroupId: null }, "active", 1);
+  });
+
+  it("passes the page number and sends a bad one to page 1", async () => {
+    await GET(...getRequest("?page=3"));
+    expect(mocks.list).toHaveBeenLastCalledWith({ clubId: CLUB_ID, coachGroupId: null }, "active", 3);
+    await GET(...getRequest("?page=abc"));
+    expect(mocks.list).toHaveBeenLastCalledWith({ clubId: CLUB_ID, coachGroupId: null }, "active", 1);
   });
 
   it("lists the resolved reports of a group", async () => {
     await GET(...getRequest(`?view=resolved&coachGroupId=${GROUP_ID}`));
     expect(mocks.groupFind).toHaveBeenCalledWith(expect.objectContaining({ where: { id: GROUP_ID, clubId: CLUB_ID } }));
-    expect(mocks.list).toHaveBeenCalledWith({ clubId: CLUB_ID, coachGroupId: GROUP_ID }, "resolved");
+    expect(mocks.list).toHaveBeenCalledWith({ clubId: CLUB_ID, coachGroupId: GROUP_ID }, "resolved", 1);
   });
 
   it("returns only the counts for the button", async () => {

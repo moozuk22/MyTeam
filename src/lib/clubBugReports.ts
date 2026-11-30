@@ -2,8 +2,9 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { BugReportError } from "@/lib/bugReports";
 
-/** Reports that a club page shows at one time. Older reports stay on the admin page. */
-export const CLUB_BUG_REPORT_LIMIT = 50;
+/** Reports on one page of the club dialog. The dialog is small and most coaches use a phone. */
+export const CLUB_BUG_REPORT_PAGE_SIZE = 10;
+const MAX_PAGE = 10_000;
 
 export type ClubBugReportView = "active" | "resolved";
 
@@ -53,17 +54,26 @@ export async function countClubBugReports(scope: ClubBugReportScope) {
   return { active, resolved };
 }
 
-export async function listClubBugReports(scope: ClubBugReportScope, view: ClubBugReportView) {
+/** A bad or missing page number goes to page 1. */
+export function parseClubBugReportPage(value: string | null) {
+  const page = Number(value);
+  return Number.isInteger(page) && page >= 1 && page <= MAX_PAGE ? page : 1;
+}
+
+/** One page of reports. `counts` also gives the total of the view, so the client can show the pages. */
+export async function listClubBugReports(scope: ClubBugReportScope, view: ClubBugReportView, page = 1) {
+  const pageSize = CLUB_BUG_REPORT_PAGE_SIZE;
   const [items, counts] = await Promise.all([
     prisma.bugReport.findMany({
       where: clubBugReportWhere(scope, view),
       select: clubReportSelect,
       orderBy: view === "active" ? [{ createdAt: "desc" }, { id: "desc" }] : [{ clubResolvedAt: "desc" }, { id: "desc" }],
-      take: CLUB_BUG_REPORT_LIMIT,
+      skip: (page - 1) * pageSize,
+      take: pageSize,
     }),
     countClubBugReports(scope),
   ]);
-  return { items, counts };
+  return { items, counts, page, pageSize };
 }
 
 /**
