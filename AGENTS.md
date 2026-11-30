@@ -128,6 +128,9 @@ PM2 runs `npm start` in fork mode with file watching disabled. Inspect it with `
 - Use Prisma for database access and migrations. Production migrations are applied by the deployment workflow using `DIRECT_URL`.
 - Never run destructive database operations, resets, or seed scripts against production without explicit authorization.
 - Validate schema changes and migrations against development before deployment.
+- Make every schema change with a migration file. Do not use `prisma db push` or manual SQL on a shared database. The migrations must build an empty database from start to end; check new migrations on an empty local database.
+- Never give a real database (development or production) as `--shadow-database-url`, or to any command that resets a database. Prisma empties the shadow database.
+- Do not edit a migration that a database has already applied. `prisma migrate dev` then offers to reset the database. Add a new migration instead.
 
 ### Cloudinary
 MyTeam uses Cloudinary for image uploads, transformations, and deletion. The SDK is configured in `src/lib/cloudinary.ts` using `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`.
