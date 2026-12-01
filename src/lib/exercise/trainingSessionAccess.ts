@@ -1,3 +1,4 @@
+import type { AdminSessionPayload } from "@/lib/adminAuth";
 import { findTrainingPlanCoachGroup, UUID_RE } from "./access";
 import { TrainingImageError, type TrainingImageTx } from "./imageStorage";
 import { parseCycle } from "./microcycle";
@@ -14,6 +15,10 @@ export async function documentOwnerFilter(clubId: string, userId: string, coach:
   if (!coach) return userId;
   const group = await findTrainingPlanCoachGroup(clubId, coach);
   return group ? coachAuthor(group.id) : { in: [] };
+}
+
+export function canReadAllClubDocuments(session: AdminSessionPayload, coach: string | null) {
+  return coach === null && session.roles.includes("admin");
 }
 
 export async function trainingReference(db: TrainingImageTx, clubId: string, coach: string | null, target: SessionTarget, lock = false): Promise<TrainingReference> {

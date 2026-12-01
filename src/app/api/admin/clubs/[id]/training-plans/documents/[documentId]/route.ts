@@ -1,5 +1,5 @@
 import { canLinkTraining, linkTrainingDocument, replacedDocument, sessionTarget } from "@/lib/exercise/trainingSession";
-import { documentOwnerFilter, trainingReference } from "@/lib/exercise/trainingSessionAccess";
+import { canReadAllClubDocuments, documentOwnerFilter, trainingReference } from "@/lib/exercise/trainingSessionAccess";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { authorizeTraining, UUID_RE } from "@/lib/exercise/access";
@@ -16,7 +16,14 @@ async function documentScope(request: NextRequest, { params }: Context, required
   if (session instanceof NextResponse) return session;
   if (!UUID_RE.test(documentId))
     return NextResponse.json({ error: "Невалиден план-конспект." }, { status: 400 });
-  return { clubId, ownerId: await documentOwnerFilter(clubId, session.sub, request.headers.get("x-coach-group")), id: documentId };
+  const coach = request.headers.get("x-coach-group");
+  const readAll = requiredAccess === "read" && request.method === "GET" && canReadAllClubDocuments(session, coach);
+  const scope = { clubId, id: documentId };
+  return {
+    where: readAll ? scope : { ...scope, ownerId: await documentOwnerFilter(clubId, session.sub, coach) },
+    readAll,
+    userId: session.sub,
+  };
 }
 
 function missing() {
@@ -30,19 +37,21 @@ function conflict() {
 }
 
 export async function GET(request: NextRequest, context: Context) {
-  const where = await documentScope(request, context);
-  if (where instanceof NextResponse) return where;
-  // A user can see only the plans of their author: the coach group, or the admin account.
-  const document = await prisma.trainingPlanDocument.findFirst({ where, select: documentDetail });
-  if (!document) return missing();
+  const scope = await documentScope(request, context);
+  if (scope instanceof NextResponse) return scope;
+  const { where, readAll, userId } = scope;
+  const found = await prisma.trainingPlanDocument.findFirst({ where, select: { ...documentDetail, ownerId: true } });
+  if (!found) return missing();
+  const { ownerId, ...document } = found;
   // The detail gives at most 100 trainings and the exact number, which the overwrite confirmation shows.
   const usages = usageOf(await documentUsageSummary(prisma, where.clubId, [document.id]), document.id);
-  return NextResponse.json({ document: { ...document, ...usages } }, { headers: { "Cache-Control": "private, no-store" } });
+  return NextResponse.json({ document: { ...document, ...usages, ...(readAll && ownerId !== userId && { readOnly: true }) } }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 export async function PUT(request: NextRequest, context: Context) {
-  const where = await documentScope(request, context, "save");
-  if (where instanceof NextResponse) return where;
+  const scope = await documentScope(request, context, "save");
+  if (scope instanceof NextResponse) return scope;
+  const { where } = scope;
   const body = await request.json().catch(() => null);
   const parsedInput = readDocumentInput(body?.content);
   if (!parsedInput || !Number.isSafeInteger(body?.revision) || body.revision < 1)
@@ -108,8 +117,9 @@ export async function PUT(request: NextRequest, context: Context) {
 }
 
 export async function DELETE(request: NextRequest, context: Context) {
-  const where = await documentScope(request, context);
-  if (where instanceof NextResponse) return where;
+  const scope = await documentScope(request, context, "save");
+  if (scope instanceof NextResponse) return scope;
+  const { where } = scope;
   const revision = Number(request.nextUrl.searchParams.get("revision"));
   if (!Number.isSafeInteger(revision) || revision < 1)
     return NextResponse.json({ error: "Невалидна версия на план-конспекта." }, { status: 400 });

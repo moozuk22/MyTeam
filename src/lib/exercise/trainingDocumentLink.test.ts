@@ -26,8 +26,8 @@ vi.mock("@/lib/exercise/trainingUsage", async (original) => ({
   linkedInOtherGroup: async () => mocks.otherGroup?.() ?? false,
 }));
 vi.mock("@/lib/trainingPlanSubscriptions", () => ({ trainingPlanCapabilities: async () => ({ enabled: true, canSave: true, canPrint: true }) }));
-vi.mock("@/lib/exercise/trainingSessionAccess", () => ({
-  coachAuthor: (id: string) => `coach-group:${id}`,
+vi.mock("@/lib/exercise/trainingSessionAccess", async (original) => ({
+  ...await original<typeof import("./trainingSessionAccess")>(),
   documentOwnerFilter: async () => "owner",
   trainingReference: mocks.reference,
 }));

@@ -7,7 +7,7 @@ import type { PlanContent } from "@/lib/exercise/document";
 import { documentDetail, snapshotDocument } from "@/lib/exercise/documentStorage";
 
 import { canLinkTraining, linkTrainingDocument, replacedDocument, sessionOrigin, sessionTarget } from "@/lib/exercise/trainingSession";
-import { coachAuthor, documentOwnerFilter, trainingReference } from "@/lib/exercise/trainingSessionAccess";
+import { canReadAllClubDocuments, coachAuthor, documentOwnerFilter, trainingReference } from "@/lib/exercise/trainingSessionAccess";
 import { documentUsageSummary, usageOf, withoutTrainingNumbers } from "@/lib/exercise/trainingUsage";
 
 /** The training already has another plan. When the plan is the coach's own, the editor offers to replace it. */
@@ -21,7 +21,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (session instanceof NextResponse) return session;
 
   const cursor = request.nextUrl.searchParams.get("cursor");
-  const where = { clubId, ownerId: await documentOwnerFilter(clubId, session.sub, request.headers.get("x-coach-group")) };
+  const coach = request.headers.get("x-coach-group");
+  const readAll = canReadAllClubDocuments(session, coach);
+  const where = readAll ? { clubId } : { clubId, ownerId: await documentOwnerFilter(clubId, session.sub, coach) };
   if (cursor && (!UUID_RE.test(cursor) || !await prisma.trainingPlanDocument.findFirst({
     where: { ...where, id: cursor }, select: { id: true },
   }))) return NextResponse.json({ error: "Невалидна страница." }, { status: 400 });
@@ -31,11 +33,17 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
     ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     take: 26,
-    select: { id: true, title: true, updatedAt: true, revision: true, content: true },
+    select: { id: true, title: true, updatedAt: true, revision: true, content: true, ownerId: true },
   });
   const page = rows.slice(0, 25);
   const { usages, totals } = await documentUsageSummary(prisma, clubId, page.map(row => row.id));
-  const documents = page.map(({ content, ...row }) => ({ ...row, preview: summarizeDocument(content), usages: usages.get(row.id) ?? [], usageCount: totals.get(row.id) ?? 0 }));
+  const documents = page.map(({ content, ownerId, ...row }) => ({
+    ...row,
+    preview: summarizeDocument(content),
+    usages: usages.get(row.id) ?? [],
+    usageCount: totals.get(row.id) ?? 0,
+    ...(readAll && ownerId !== session.sub && { readOnly: true }),
+  }));
   return NextResponse.json({ documents, nextCursor: rows.length > 25 ? documents[24].id : null },
     { headers: { "Cache-Control": "private, no-store" } });
 }
