@@ -36,7 +36,19 @@ const clubReportSelect = {
 export type ClubBugReport = Prisma.BugReportGetPayload<{ select: typeof clubReportSelect }>;
 
 function scopeWhere(scope: ClubBugReportScope): Prisma.BugReportWhereInput {
-  return { clubId: scope.clubId, coachGroupId: scope.coachGroupId };
+  const { clubId, coachGroupId } = scope;
+  if (!coachGroupId) return { clubId, coachGroupId: null };
+  return {
+    clubId,
+    OR: [
+      { coachGroupId },
+      {
+        reporterType: "player",
+        coachGroupId: null,
+        player: { clubId, coachGroups: { some: { id: coachGroupId, clubId } } },
+      },
+    ],
+  };
 }
 
 /** Active: the admin sent the report to the club. Resolved: the club marked it as done. */
@@ -80,17 +92,22 @@ export async function listClubBugReports(scope: ClubBugReportScope, view: ClubBu
  * The club marks an active report as done. The update checks the scope and the status in one
  * statement, so two coaches who press the button at the same time do not both change it.
  */
-export async function markClubBugReportDone(id: string, scope: ClubBugReportScope): Promise<{ report: ClubBugReport; changed: boolean }> {
+export async function markClubBugReportDone(id: string, scope: ClubBugReportScope): Promise<{ report: ClubBugReport; changed: boolean; sharedPlayerId?: string | null }> {
   const { count } = await prisma.bugReport.updateMany({
     where: { id, ...clubBugReportWhere(scope, "active") },
     data: { status: "resolved", clubResolvedAt: new Date() },
   });
-  const report = await prisma.bugReport.findFirst({ where: { id, ...scopeWhere(scope) }, select: clubReportSelect });
-  if (!report) throw new BugReportError("Сигналът не е намерен.", 404);
+  const saved = await prisma.bugReport.findFirst({
+    where: { id, ...(count === 0 ? scopeWhere(scope) : { clubId: scope.clubId }) },
+    select: { ...clubReportSelect, playerId: true, coachGroupId: true },
+  });
+  if (!saved) throw new BugReportError("Сигналът не е намерен.", 404);
+  const { playerId, coachGroupId, ...report } = saved;
   if (count === 0) {
     // A second press, or another coach, marked it first. The result is the same.
     if (report.status === "resolved" && report.clubResolvedAt) return { report, changed: false };
     throw new BugReportError("Сигналът вече не е за клуба. Обновете списъка.", 409);
   }
-  return { report, changed: true };
+  const sharedPlayerId = report.reporterType === "player" && !coachGroupId ? playerId : null;
+  return { report, changed: true, sharedPlayerId };
 }

@@ -77,3 +77,32 @@ describe("club bug report events", () => {
     log.mockRestore();
   });
 });
+
+it("publishes a shared player report update only to the club page and the specified group pages", () => {
+  const club = vi.fn();
+  const groupA = vi.fn();
+  const groupB = vi.fn();
+  const otherGroup = vi.fn();
+  const otherClub = vi.fn();
+  const unsubscribers = [
+    subscribeClubBugReportEvents("club-1", null, club),
+    subscribeClubBugReportEvents("club-1", "group-a", groupA),
+    subscribeClubBugReportEvents("club-1", "group-b", groupB),
+    subscribeClubBugReportEvents("club-1", "group-c", otherGroup),
+    subscribeClubBugReportEvents("club-2", null, otherClub),
+  ];
+  try {
+    publishBugReportChanged("updated", "player-report", {
+      clubId: "club-1",
+      coachGroupId: null,
+      additionalCoachGroupIds: ["group-a", "group-b", "group-a"],
+    });
+    for (const listener of [club, groupA, groupB]) {
+      expect(listener).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ reportId: "player-report" }));
+    }
+    expect(otherGroup).not.toHaveBeenCalled();
+    expect(otherClub).not.toHaveBeenCalled();
+  } finally {
+    unsubscribers.forEach((unsubscribe) => unsubscribe());
+  }
+});
