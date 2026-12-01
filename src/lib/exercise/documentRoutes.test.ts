@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   drawings: vi.fn(),
   find: vi.fn(),
   list: vi.fn(),
+  image: vi.fn(),
   create: vi.fn(),
   update: vi.fn(),
   delete: vi.fn(),
@@ -32,6 +33,7 @@ vi.mock("@/lib/db", () => ({
     $transaction: mocks.transaction,
     club: { findUnique: mocks.club },
     trainingPlan: { findMany: mocks.drawings },
+    trainingImage: { findFirst: mocks.image },
     trainingPlanDocument: {
       findFirst: mocks.find,
       findMany: mocks.list,
@@ -44,6 +46,7 @@ vi.mock("@/lib/db", () => ({
 
 import { GET as list, POST } from "@/app/api/admin/clubs/[id]/training-plans/documents/route";
 import { DELETE, GET, PUT } from "@/app/api/admin/clubs/[id]/training-plans/documents/[documentId]/route";
+import { GET as getImage } from "@/app/api/admin/clubs/[id]/training-plans/images/[imageId]/route";
 
 const clubId = "11111111-1111-4111-8111-111111111111";
 const documentId = "22222222-2222-4222-8222-222222222222";
@@ -101,27 +104,53 @@ describe("training plan documents", () => {
     expect(vi.mocked(trainingPlanCapabilities)).toHaveBeenCalledWith(clubId, [role]);
   });
 
-  it("scopes list and detail to the authenticated owner even for administrator accounts", async () => {
+  it("lets an admin read other authors' documents in the selected club", async () => {
+    const otherOwner = "coach-group:55555555-5555-4555-8555-555555555555";
+    const document = { id: documentId, ownerId: otherOwner, title: "План", content: blankDocument(), revision: 1, updatedAt: new Date(0) };
     mocks.session.mockResolvedValue({ sub: ownerId, roles: ["admin"] });
-    mocks.list.mockResolvedValue([]);
-    mocks.find.mockResolvedValue(null);
-    expect((await list(request("GET"), collection)).status).toBe(200);
-    expect(mocks.list).toHaveBeenCalledWith(expect.objectContaining({
-      where: { clubId, ownerId }, take: 26,
-      select: { id: true, title: true, updatedAt: true, revision: true, content: true },
+    mocks.list.mockResolvedValue([document]);
+    mocks.find.mockResolvedValue(document);
+    const listed = await (await list(request("GET"), collection)).json();
+    expect(mocks.list).toHaveBeenCalledWith(expect.objectContaining({ where: { clubId }, take: 26 }));
+    expect(listed.documents[0]).toMatchObject({ id: documentId, readOnly: true });
+    expect(listed.documents[0]).not.toHaveProperty("ownerId");
+    const opened = await (await GET(request("GET"), detail)).json();
+    expect(mocks.find).toHaveBeenCalledWith(expect.objectContaining({ where: { clubId, id: documentId } }));
+    expect(opened.document).toMatchObject({ id: documentId, readOnly: true });
+    expect(opened.document).not.toHaveProperty("ownerId");
+  });
+
+  it.each([
+    ["admin", { clubId }],
+    ["coach", { clubId, ownerId }],
+  ] as const)("applies document read access to images for a %s", async (role, document) => {
+    mocks.session.mockResolvedValue({ sub: ownerId, roles: [role], defaultClubId: clubId });
+    mocks.image.mockResolvedValue({ bytes: new Uint8Array([1, 2, 3]) });
+    const response = await getImage(request("GET"), { params: Promise.resolve({ id: clubId, imageId: drawingId }) });
+    expect(response.status).toBe(200);
+    expect(mocks.image).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: drawingId, clubId, OR: [{ plans: { some: {} } }, { documents: { some: { document } } }] },
     }));
-    expect((await GET(request("GET"), detail)).status).toBe(404);
-    expect(mocks.find).toHaveBeenCalledWith(expect.objectContaining({ where: scope }));
-    mocks.delete.mockResolvedValue({ count: 0 });
+  });
+
+  it("keeps admin updates and deletes scoped to the author", async () => {
+    mocks.session.mockResolvedValue({ sub: ownerId, roles: ["admin"] });
+    mocks.find.mockResolvedValue(null);
+    expect((await PUT(request("PUT", { content: blankDocument(), revision: 1 }), detail)).status).toBe(404);
     expect((await DELETE(request("DELETE", undefined, "?revision=1"), detail)).status).toBe(404);
+    expect(mocks.find).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: scope }));
+    expect(mocks.find).toHaveBeenNthCalledWith(2, expect.objectContaining({ where: scope }));
+    expect(mocks.update).not.toHaveBeenCalled();
     expect(mocks.delete).not.toHaveBeenCalled();
   });
 
-  it("does not list the plans of other authors for a club scope", async () => {
-    mocks.session.mockResolvedValue({ sub: ownerId, roles: ["admin"] });
+  it("keeps a coach's list and detail scoped to the author", async () => {
     mocks.list.mockResolvedValue([]);
-    await list(request("GET", undefined, "?scope=club"), collection);
+    mocks.find.mockResolvedValue(null);
+    expect((await list(request("GET", undefined, "?scope=club"), collection)).status).toBe(200);
     expect(mocks.list).toHaveBeenCalledWith(expect.objectContaining({ where: { clubId, ownerId } }));
+    expect((await GET(request("GET"), detail)).status).toBe(404);
+    expect(mocks.find).toHaveBeenCalledWith(expect.objectContaining({ where: scope }));
   });
 
   it("lists a small preview instead of the full document content", async () => {

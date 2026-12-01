@@ -48,7 +48,7 @@ export type PlanContent = {
   sections: DocumentSection[];
   merge: Merge;
 };
-export type SavedDocument = { originKey?: string | null; id: string; content: PlanContent; revision: number; updatedAt: string;
+export type SavedDocument = { originKey?: string | null; readOnly?: true; id: string; content: PlanContent; revision: number; updatedAt: string;
   /** At most 100 trainings that use the plan. `usageCount` gives the exact number. */
   usages?: TrainingUsage[]; usageCount?: number;
 };
@@ -59,7 +59,7 @@ export type DocumentPreview = {
   duration: string;
   drawings: number;
 };
-export type DocumentSummary = { id: string; title: string; updatedAt: string; revision: number; preview: DocumentPreview | null;
+export type DocumentSummary = { id: string; title: string; updatedAt: string; revision: number; preview: DocumentPreview | null; readOnly?: true;
   /** Examples of the trainings that use the plan. `usageCount` gives the exact number. */
   usages?: TrainingUsage[]; usageCount?: number;
 };

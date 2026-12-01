@@ -189,7 +189,7 @@ function DocumentList({ clubId, coach, endpoint, drawingEndpoint, listHref, back
               : <Link className="td-document-open" href={`${listHref}&document=${item.id}`}>{card}</Link>}
           <div className="td-document-footer">
             <time dateTime={item.updatedAt}><RefreshCw size={14} aria-hidden="true" />Обновен {formatUpdated(item.updatedAt)}</time>
-            {!choose && <button className="tp-danger-btn" type="button" disabled={!!deleting}
+            {!choose && !item.readOnly && <button className="tp-danger-btn" type="button" disabled={!!deleting}
               aria-label={deleting === item.id ? undefined : `Изтрий ${item.title}`} onClick={() => void remove(item)}>
               <Trash2 size={16} aria-hidden="true" />{deleting === item.id ? "Изтриване…" : "Изтрий"}
             </button>}
@@ -266,7 +266,19 @@ export default function DocumentWorkspace({ target, clubId, clubName, clubLogoUr
               onClick={() => { setError(""); setAttempt((value) => value + 1); }}>Опитай отново</button></div>
           : <FinanceSkeleton variant="form" />}
       </section>}
-      {(loaded || selected === "new") && <DocumentEditor target={target} clubId={clubId} clubLogoUrl={clubLogoUrl} initial={loaded} groupName={groupName} competitionSeason={competitionSeason} context={context} endpoint={endpoint}
+      {loaded?.readOnly && <section aria-labelledby="td-admin-preview-title">
+        <header className="tp-header">
+          <BackLink className="tp-back-btn" href={listHref}><ArrowLeft size={16} aria-hidden="true" /> Към план-конспектите</BackLink>
+          <div className="tp-heading">
+            <h1 className="tp-title" id="td-admin-preview-title"><Eye aria-hidden="true" />{loaded.content.session.title || "План-конспект"}</h1>
+            <p>{context}</p>
+          </div>
+        </header>
+        <div className="td-workspace">
+          <DocumentSheet content={loaded.content} clubLogoUrl={clubLogoUrl} pending={false} printActions={false} />
+        </div>
+      </section>}
+      {((loaded && !loaded.readOnly) || selected === "new") && <DocumentEditor target={target} clubId={clubId} clubLogoUrl={clubLogoUrl} initial={loaded} groupName={groupName} competitionSeason={competitionSeason} context={context} endpoint={endpoint}
         drawingEndpoint={drawingEndpoint} location={location} listHref={listHref} link={link} replace={replace} returned={returned} />}
     </div>
   </main>;

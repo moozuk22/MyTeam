@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { documentOwnerFilter } from "@/lib/exercise/trainingSessionAccess";
+import { canReadAllClubDocuments, documentOwnerFilter } from "@/lib/exercise/trainingSessionAccess";
 import { authorizeTraining, UUID_RE } from "@/lib/exercise/access";
 
 export const runtime = "nodejs";
@@ -11,11 +11,14 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const session = await authorizeTraining(request, clubId);
   if (session instanceof NextResponse) return session;
   if (!UUID_RE.test(imageId)) return NextResponse.json({ error: "Невалидно изображение." }, { status: 400 });
-  // Club drawings are shared. A document-only image remains private to its owner.
+  const coach = request.nextUrl.searchParams.get("coachGroupId");
+  const document = canReadAllClubDocuments(session, coach)
+    ? { clubId }
+    : { clubId, ownerId: await documentOwnerFilter(clubId, session.sub, coach) };
   const image = await prisma.trainingImage.findFirst({
     where: { id: imageId, clubId, OR: [
       { plans: { some: {} } },
-      { documents: { some: { document: { ownerId: await documentOwnerFilter(clubId, session.sub, request.nextUrl.searchParams.get("coachGroupId")) } } } },
+      { documents: { some: { document } } },
     ] },
     select: { bytes: true },
   });
