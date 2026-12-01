@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   session: vi.fn(),
   clubFind: vi.fn(),
   groupFind: vi.fn(),
+  playerFind: vi.fn(),
   list: vi.fn(),
   count: vi.fn(),
   markDone: vi.fn(),
@@ -19,7 +20,7 @@ vi.mock("next/server", async (importOriginal) => ({
 vi.mock("@/lib/bugReportPush", () => ({ notifyReporterOfResolvedBugReport: mocks.notifyResolved }));
 vi.mock("@/lib/adminAuth", () => ({ verifyAdminToken: mocks.session }));
 vi.mock("@/lib/db", () => ({
-  prisma: { club: { findUnique: mocks.clubFind }, coachGroup: { findFirst: mocks.groupFind } },
+  prisma: { club: { findUnique: mocks.clubFind }, coachGroup: { findFirst: mocks.groupFind }, player: { findFirst: mocks.playerFind } },
 }));
 vi.mock("@/lib/clubBugReports", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/clubBugReports")>()),
@@ -125,6 +126,24 @@ describe("PATCH /api/admin/clubs/[id]/bug-reports/[reportId]", () => {
     expect(mocks.markDone).toHaveBeenCalledWith(REPORT_ID, { clubId: CLUB_ID, coachGroupId: GROUP_ID });
     // The live event goes to the admin page and to the club page of this scope.
     expect(mocks.publish).toHaveBeenCalledWith("updated", REPORT_ID, { clubId: CLUB_ID, coachGroupId: GROUP_ID });
+  });
+
+  it.each([null, GROUP_ID])("refreshes the shared report scopes when completed from %s", async (coachGroupId) => {
+    const report = { id: REPORT_ID, reporterType: "player", status: "resolved" };
+    mocks.markDone.mockResolvedValue({ report, changed: true, sharedPlayerId: "player-1" });
+    mocks.playerFind.mockResolvedValue({ coachGroups: [{ id: GROUP_ID }, { id: "another-group" }] });
+
+    const response = await PATCH(...patchRequest({ done: true, coachGroupId }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ report });
+    expect(mocks.playerFind).toHaveBeenCalledWith({
+      where: { id: "player-1", clubId: CLUB_ID },
+      select: { coachGroups: { where: { clubId: CLUB_ID }, select: { id: true } } },
+    });
+    expect(mocks.publish).toHaveBeenCalledExactlyOnceWith("updated", REPORT_ID, {
+      clubId: CLUB_ID, coachGroupId: null, additionalCoachGroupIds: [GROUP_ID, "another-group"],
+    });
+    expect(mocks.after).toHaveBeenCalledTimes(1);
   });
 
   it("tells the reporter after the response that the club resolved the report", async () => {

@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   clubs: vi.fn(),
   allClubs: vi.fn(),
   update: vi.fn(),
+  playerFind: vi.fn(),
   after: vi.fn(),
   notifyResolved: vi.fn(),
 }));
@@ -20,7 +21,7 @@ vi.mock("@/lib/bugReportAdmin", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/bugReportAdmin")>();
   return { ...actual, listBugReports: mocks.list, listBugReportClubs: mocks.clubs, listAllClubsForBugReports: mocks.allClubs, updateBugReport: mocks.update };
 });
-vi.mock("@/lib/db", () => ({ prisma: {} }));
+vi.mock("@/lib/db", () => ({ prisma: { player: { findFirst: mocks.playerFind } } }));
 vi.mock("@/lib/cloudinary", () => ({ cloudinary: { uploader: { destroy: vi.fn() } } }));
 vi.mock("@/lib/uploadMessageImage", () => ({ uploadMessageImage: vi.fn() }));
 
@@ -29,7 +30,7 @@ import { PATCH } from "./[id]/route";
 import { GET as GET_CLUBS } from "./clubs/route";
 import { GET as GET_EVENTS } from "./events/route";
 import { subscribeAdminNotificationEvents } from "@/lib/adminNotificationEvents";
-import { subscribeBugReportEvents } from "@/lib/bugReportEvents";
+import { subscribeBugReportEvents, subscribeClubBugReportEvents } from "@/lib/bugReportEvents";
 
 const REPORT_ID = "5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d";
 const BASE = "http://localhost";
@@ -126,7 +127,6 @@ describe("PATCH /api/admin/bug-reports/[id]", () => {
     const CLUB = "8b1f0f4e-3c55-4d1c-9a43-5a7f2f9c1e10";
     const GROUP = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
     mocks.update.mockResolvedValueOnce({ report: { id: REPORT_ID, status: "club_issue", clubId: CLUB, coachGroupId: GROUP }, resolvedNow: false });
-    const { subscribeClubBugReportEvents } = await import("@/lib/bugReportEvents");
     const group: unknown[] = [];
     const clubLevel: unknown[] = [];
     const stopGroup = subscribeClubBugReportEvents(CLUB, GROUP, (event) => group.push(event));
@@ -138,6 +138,30 @@ describe("PATCH /api/admin/bug-reports/[id]", () => {
     } finally {
       stopGroup();
       stopClub();
+    }
+  });
+
+  it("refreshes the club page and the current group page when the team assigns a player report", async () => {
+    const clubId = "8b1f0f4e-3c55-4d1c-9a43-5a7f2f9c1e10";
+    const groupId = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
+    mocks.update.mockResolvedValueOnce({
+      report: { id: REPORT_ID, reporterType: "player", playerId: "player-1", clubId, coachGroupId: null },
+      resolvedNow: false,
+      notifiedClubId: clubId,
+    });
+    mocks.playerFind.mockResolvedValueOnce({ coachGroups: [{ id: groupId }] });
+    const onClub = vi.fn();
+    const onGroup = vi.fn();
+    const stopClub = subscribeClubBugReportEvents(clubId, null, onClub);
+    const stopGroup = subscribeClubBugReportEvents(clubId, groupId, onGroup);
+    try {
+      expect((await PATCH(...patchRequest({ status: "club_issue" }))).status).toBe(200);
+      for (const listener of [onClub, onGroup]) {
+        expect(listener).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ reportId: REPORT_ID }));
+      }
+    } finally {
+      stopClub();
+      stopGroup();
     }
   });
 

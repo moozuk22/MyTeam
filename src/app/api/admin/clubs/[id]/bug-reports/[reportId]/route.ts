@@ -4,6 +4,7 @@ import { publishBugReportChanged } from "@/lib/bugReportEvents";
 import { notifyReporterOfResolvedBugReport } from "@/lib/bugReportPush";
 import { BugReportError } from "@/lib/bugReports";
 import { markClubBugReportDone } from "@/lib/clubBugReports";
+import { publishPlayerBugReportChanged } from "@/lib/playerBugReportEvents";
 import { hasTrustedOrigin } from "@/lib/requestOrigin";
 import { resolveClubBugReportScope } from "../access";
 
@@ -36,9 +37,13 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   }
 
   try {
-    const { report, changed } = await markClubBugReportDone(reportId, access.scope);
+    const { report, changed, sharedPlayerId } = await markClubBugReportDone(reportId, access.scope);
     if (changed) {
-      publishBugReportChanged("updated", report.id, access.scope);
+      if (sharedPlayerId) {
+        await publishPlayerBugReportChanged(report.id, access.scope.clubId, sharedPlayerId);
+      } else {
+        publishBugReportChanged("updated", report.id, access.scope);
+      }
       after(() => notifyReporterOfResolvedBugReport(report.id, "club"));
     }
     return NextResponse.json({ report });

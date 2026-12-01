@@ -93,12 +93,14 @@ When the status of a report changes to `resolved`, the person who sent it gets a
 Coaches and admins see the **Сигнали от екипа** button on the club page.
 The button shows the number of active reports.
 When an admin saves a change to **За клуба**, an unread notification appears
-on the assigned club or coach group page. Saving the same status again keeps
+on the assigned club or coach group page. For a player report, the notification appears
+on the club-level page. Saving the same status again keeps
 the existing notification count.
 The dialog has two tabs, **Активни** and **Решени**, with 10 reports on each page.
 
-- **Scope:** a group page shows only the reports of that group.
-  The club-level page shows only the reports that have no group.
+- **Scope:** a group page shows its group reports and player reports from current members
+  of that group in the same club. The club-level page shows all reports that have no group,
+  including player reports. Each page uses the same saved status for a player report.
 - **Active:** the reports with the status `club_issue`.
 - **Resolved:** the reports with the status `resolved` that the club marked as done
   (`clubResolvedAt` has a value).
@@ -121,7 +123,7 @@ The club presses **Готово**, then **Потвърди**. The server sets th
 ### Live updates
 
 The club page opens one stream: `GET /api/admin/clubs/[id]/bug-reports/events?coachGroupId=`.
-It has the same access rules as the list. It gets only the changes of the reports in its scope.
+It has the same access rules as the list. An update to a shared player report refreshes the club page and the player’s current group pages.
 An admin change and a club **Готово** publish the event (`publishBugReportChanged` with the scope of the report).
 A new report does not, because a new report is not for the club yet.
 

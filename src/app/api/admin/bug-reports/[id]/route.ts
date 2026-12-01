@@ -4,6 +4,7 @@ import { BugReportError } from "@/lib/bugReports";
 import { publishBugReportChanged } from "@/lib/bugReportEvents";
 import { notifyReporterOfResolvedBugReport } from "@/lib/bugReportPush";
 import { publishAdminNotificationCreated } from "@/lib/adminNotificationEvents";
+import { publishPlayerBugReportChanged } from "@/lib/playerBugReportEvents";
 import { hasTrustedOrigin } from "@/lib/requestOrigin";
 import { requirePlatformAdmin } from "../auth";
 
@@ -31,7 +32,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
   try {
     const { report, resolvedNow, notifiedClubId } = await updateBugReport(id, parseBugReportUpdate(body));
-    publishBugReportChanged("updated", report.id, { clubId: report.clubId, coachGroupId: report.coachGroupId });
+    if (report.reporterType === "player" && report.clubId && report.playerId && !report.coachGroupId) {
+      await publishPlayerBugReportChanged(report.id, report.clubId, report.playerId);
+    } else {
+      publishBugReportChanged("updated", report.id, { clubId: report.clubId, coachGroupId: report.coachGroupId });
+    }
     if (notifiedClubId) publishAdminNotificationCreated(notifiedClubId);
     // Only the change to "resolved" tells the reporter. Another save of a resolved report does not.
     if (resolvedNow) after(() => notifyReporterOfResolvedBugReport(report.id, "myteam"));

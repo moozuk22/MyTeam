@@ -4,7 +4,7 @@
  *
  * - The admin page `/admin/bug-reports` gets every event.
  * - The club page gets only the changes of the reports in its scope: one club and one coach group,
- *   or the club-level reports (no group).
+ *   or the club-level reports (no group). Player reports can reach both.
  */
 export type BugReportEvent = {
   type: "bug-report-changed";
@@ -20,7 +20,7 @@ export type ClubBugReportEvent = {
 };
 
 /** The club and the coach group of a report. `coachGroupId: null` is the club-level scope. */
-export type BugReportEventScope = { clubId: string | null; coachGroupId: string | null };
+export type BugReportEventScope = { clubId: string | null; coachGroupId: string | null; additionalCoachGroupIds?: string[] };
 
 type BugReportSubscriber = (event: BugReportEvent) => void;
 type ClubBugReportSubscriber = (event: ClubBugReportEvent) => void;
@@ -76,8 +76,11 @@ export function publishBugReportChanged(change: BugReportEvent["change"], report
     notify([...subscribers], { type: "bug-report-changed", change, reportId, timestamp } satisfies BugReportEvent);
   }
   if (change !== "updated" || !scope?.clubId) return;
-  const club = clubSubscribers.get(scopeKey(scope.clubId, scope.coachGroupId));
-  if (club && club.size > 0) {
-    notify([...club], { type: "club-bug-report-changed", reportId, timestamp } satisfies ClubBugReportEvent);
+  const groupIds = new Set([scope.coachGroupId, ...(scope.additionalCoachGroupIds ?? [])]);
+  for (const groupId of groupIds) {
+    const club = clubSubscribers.get(scopeKey(scope.clubId, groupId));
+    if (club?.size) {
+      notify([...club], { type: "club-bug-report-changed", reportId, timestamp } satisfies ClubBugReportEvent);
+    }
   }
 }

@@ -27,10 +27,17 @@ beforeEach(() => {
 });
 
 describe("clubBugReportWhere", () => {
-  it("shows only the reports of the group in a group view", () => {
+  it("includes direct group reports and player reports for current members of the group", () => {
     expect(clubBugReportWhere({ clubId: CLUB_ID, coachGroupId: GROUP_ID }, "active")).toEqual({
       clubId: CLUB_ID,
-      coachGroupId: GROUP_ID,
+      OR: [
+        { coachGroupId: GROUP_ID },
+        {
+          reporterType: "player",
+          coachGroupId: null,
+          player: { clubId: CLUB_ID, coachGroups: { some: { id: GROUP_ID, clubId: CLUB_ID } } },
+        },
+      ],
       status: "club_issue",
     });
   });
@@ -95,7 +102,7 @@ describe("markClubBugReportDone", () => {
     const result = await markClubBugReportDone(REPORT_ID, scope);
     expect(result.changed).toBe(true);
     expect(mocks.updateMany).toHaveBeenCalledWith({
-      where: { id: REPORT_ID, clubId: CLUB_ID, coachGroupId: GROUP_ID, status: "club_issue" },
+      where: { id: REPORT_ID, ...clubBugReportWhere(scope, "active") },
       data: { status: "resolved", clubResolvedAt: expect.any(Date) },
     });
   });
