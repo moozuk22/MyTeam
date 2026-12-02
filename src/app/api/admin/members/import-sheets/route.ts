@@ -1,8 +1,11 @@
+import { reconcileImportedParentPhone } from "@/lib/importParentPhone";
+import { normalizePhone, isValidPhone } from "@/lib/phone";
+import { canAccessTrainingClub } from "@/lib/exercise/access";
+import { hasTrustedOrigin } from "@/lib/requestOrigin";
 import { calculatePlayerAge } from "@/lib/playerFields";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { verifyAdminToken } from "@/lib/adminAuth";
-import { canAccessTrainingClub } from "@/lib/exercise/access";
 import { getGoogleServiceAccountToken } from "@/lib/googleAuth";
 import { randomBytes } from "crypto";
 import { normalizeToMonthStart } from "@/lib/paymentStatus";
@@ -29,17 +32,18 @@ export type ParsedPlayerRow = {
   teamGroup: number | null;
   jerseyNumber: string | null;
   attendanceStartedAtIso?: string | null;
+  parentPhone?: string | null;
   warning?: string;
 };
 
 function normalizeHeader(v: string) {
-  return v.replace(/\uFEFF/g, "").trim().toLowerCase();
+  return v.replace(/\uFEFF/g, "").replace(/\s+/g, " ").trim().replace(/[:：]$/, "").trim().toLowerCase();
 }
 
 function findColumnIndex(headers: string[], candidates: string[]): number {
   const normalized = headers.map(normalizeHeader);
   for (const c of candidates) {
-    const idx = normalized.indexOf(c.toLowerCase());
+    const idx = normalized.indexOf(normalizeHeader(c));
     if (idx >= 0) return idx;
   }
   return -1;
@@ -57,7 +61,7 @@ function parseBirthDate(raw: string): Date | null {
   return new Date(Date.UTC(year, month - 1, day));
 }
 
-function parseSheetRows(values: string[][]): { rows: ParsedPlayerRow[]; error?: string } {
+function parseSheetRows(values: string[][]): { rows: ParsedPlayerRow[]; headers?: string[]; phoneColumn?: string | null; error?: string } {
   if (!values || values.length < 2) {
     return { rows: [], error: "Таблицата няма данни." };
   }
@@ -65,6 +69,7 @@ function parseSheetRows(values: string[][]): { rows: ParsedPlayerRow[]; error?: 
   const headers = values[0].map(String);
   const nameIndex = findColumnIndex(headers, NAME_CANDIDATES);
   const bornIndex = findColumnIndex(headers, BORN_CANDIDATES);
+  const phoneIndex = findColumnIndex(headers, ["телефон на родител", "телефон родител", "родителски телефон", "parent phone", "parent_phone", "parentphone"]);
   const kitIndex = findColumnIndex(headers, KIT_CANDIDATES);
   const startIndex = findColumnIndex(headers, ["начална дата на участие", "attendance start", "attendance_started_at"]);
 
@@ -84,6 +89,10 @@ function parseSheetRows(values: string[][]): { rows: ParsedPlayerRow[]; error?: 
     const bornRaw = String(row[bornIndex] ?? "").trim();
     const kitRaw = kitIndex >= 0 ? String(row[kitIndex] ?? "").trim() : "";
 
+    const parentPhone = phoneIndex >= 0 ? normalizePhone(row[phoneIndex]) || null : null;
+    if (parentPhone && !isValidPhone(parentPhone)) {
+      return { rows: [], error: `Ред ${i + 1}: Невалиден телефон на родител.` };
+    }
     const birthDate = parseBirthDate(bornRaw);
     let attendanceStartedAt: Date | null;
     try {
@@ -97,6 +106,7 @@ function parseSheetRows(values: string[][]): { rows: ParsedPlayerRow[]; error?: 
     }
 
     rows.push({
+      parentPhone,
       rowIndex: i + 1,
       fullName,
       birthDateIso: birthDate ? birthDate.toISOString() : null,
@@ -107,7 +117,7 @@ function parseSheetRows(values: string[][]): { rows: ParsedPlayerRow[]; error?: 
     });
   }
 
-  return { rows };
+  return { rows, headers, phoneColumn: phoneIndex >= 0 ? headers[phoneIndex] : null };
 }
 
 async function fetchSheetValues(spreadsheetId: string): Promise<string[][]> {
@@ -138,6 +148,7 @@ async function createPlayerWithCard({
   coachGroupId,
   customGroupIds,
   attendanceStartedAt,
+  parentPhone,
 }: {
   clubId: string;
   fullName: string;
@@ -149,16 +160,20 @@ async function createPlayerWithCard({
   coachGroupId: string | null;
   customGroupIds: string[];
   attendanceStartedAt: Date | null;
+  parentPhone: string | null;
 }) {
   let lastError: unknown = null;
   for (let i = 0; i < 5; i++) {
     const cardCode = randomBytes(4).toString("hex").toUpperCase();
     try {
-      await prisma.$transaction(async (tx) => {
+      return await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM clubs WHERE id = ${clubId}::uuid FOR UPDATE`;
+        if (await reconcileImportedParentPhone(tx, clubId, fullName, birthDate, parentPhone)) return false;
         const player = await tx.player.create({
           data: {
             clubId,
             fullName,
+            parentPhone,
             attendanceStartedAt,
             status: "warning",
             birthDate: birthDate ?? undefined,
@@ -177,8 +192,8 @@ async function createPlayerWithCard({
         if (attendanceStartedAt) {
           await tx.attendanceMembership.updateMany({ where: { playerId: player.id, leftAt: null }, data: { joinedAt: attendanceStartedAt } });
         }
+        return true;
       });
-      return;
     } catch (error) {
       lastError = error;
       const code = error && typeof error === "object" && "code" in error ? String((error as { code: unknown }).code) : "";
@@ -217,10 +232,12 @@ export async function GET(request: NextRequest) {
 
   try {
     const values = await fetchSheetValues(spreadsheetId);
-    const { rows, error } = parseSheetRows(values);
+    const { rows, headers, phoneColumn, error } = parseSheetRows(values);
     if (error) return NextResponse.json({ error }, { status: 422 });
     return NextResponse.json({
       rows,
+      headers,
+      phoneColumn,
       ...(clubBillingInfo
         ? {
             clubBillingStatus: clubBillingInfo.billingStatus,
@@ -239,6 +256,7 @@ export async function GET(request: NextRequest) {
 
 // POST — import players
 export async function POST(request: NextRequest) {
+  if (!hasTrustedOrigin(request)) return NextResponse.json({ error: "Невалиден произход." }, { status: 403 });
   const token = request.cookies.get("admin_session")?.value;
   const session = token ? await verifyAdminToken(token) : null;
   if (!session) {
@@ -352,6 +370,7 @@ export async function POST(request: NextRequest) {
     }
 
     let created = 0;
+    let matched = 0;
     let skipped = 0;
     const errors: Array<{ row: number; name: string; reason: string }> = [];
 
@@ -362,7 +381,8 @@ export async function POST(request: NextRequest) {
         continue;
       }
       try {
-        await createPlayerWithCard({
+        const wasCreated = await createPlayerWithCard({
+          parentPhone: row.parentPhone ?? null,
           clubId,
           fullName: row.fullName,
           birthDate: row.birthDateIso ? new Date(row.birthDateIso) : null,
@@ -374,7 +394,8 @@ export async function POST(request: NextRequest) {
           customGroupIds: groupAssignments.get(row.rowIndex)?.groupIds ?? [],
           attendanceStartedAt: row.attendanceStartedAtIso ? new Date(row.attendanceStartedAtIso) : null,
         });
-        created++;
+        if (wasCreated) created++;
+        else matched++;
       } catch (err) {
         errors.push({
           row: row.rowIndex,
@@ -385,7 +406,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    return NextResponse.json({ created, skipped, failed: errors.length, errors });
+    return NextResponse.json({ created, matched, skipped, failed: errors.length, errors });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Import failed" },

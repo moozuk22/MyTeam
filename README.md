@@ -40,3 +40,31 @@ TypeScript, Prisma, and PostgreSQL.
   diagnostic reporting live under `src/lib/push/`.
 
 Page stylesheets remain at their original locations to preserve the CSS cascade.
+
+
+### Google Sheets player import
+
+The admin import recognizes an optional `Телефон на родител` column (also
+`Телефон родител`, `Родителски телефон`, `parent phone`, `parent_phone`, or
+`parentPhone`) and stores it in the existing `Player.parentPhone` field.
+Phone cells must be text to preserve leading zeroes. Invalid nonempty phone
+values stop the import before writes.
+
+Existing players are matched within the selected club by case-insensitive full
+name and exact birth date (including an empty date). Multiple matches require
+manual resolution. Matches retain their cards, fees, memberships, and other data;
+only empty parent-phone fields are filled. Missing incoming phones never clear
+stored phones. Conflicting numbers retain the stored value and create a persistent
+admin-inbox message identifying the player and both numbers. Formatting differences
+and Bulgarian local/international prefixes compare equally. Identical repeated
+conflicts reuse their notification. Imports lock the club row per player transaction
+to serialize concurrent imports; phone updates also compare the previous value.
+The API reports matched players separately in `matched`; they are not new creations
+or failed/skipped rows. The existing dialog displays creation and skip totals only.
+This behavior applies to the Google Sheets import, not the standalone CSV script.
+
+The import preview distinguishes an unrecognized parent-phone column from empty
+phone cells, lists the first-row headers when no column matches, and reports the
+recognized header and populated-phone count when found. Header matching ignores
+case, repeated whitespace, line breaks, and a trailing colon. The importer currently
+reads the first worksheet, columns A–Z, with headers expected in row 1.

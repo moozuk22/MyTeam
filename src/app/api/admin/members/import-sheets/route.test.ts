@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   coachGroup: vi.fn(),
   club: vi.fn(),
   playerCreate: vi.fn(),
+  playerFind: vi.fn(),
+  lock: vi.fn(),
   membershipUpdate: vi.fn(),
 }));
 
@@ -16,7 +18,8 @@ vi.mock("@/lib/adminAuth", () => ({ verifyAdminToken: mocks.auth }));
 vi.mock("@/lib/googleAuth", () => ({ getGoogleServiceAccountToken: mocks.token }));
 vi.mock("@/lib/db", () => {
   const tx = {
-    player: { create: mocks.playerCreate },
+    player: { create: mocks.playerCreate, findMany: mocks.playerFind },
+    $queryRaw: mocks.lock,
     attendanceMembership: { updateMany: mocks.membershipUpdate },
   };
   return {
@@ -59,6 +62,8 @@ function createdGroupIds() {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.auth.mockResolvedValue({ sub: "admin", roles: ["admin"] });
+  mocks.playerFind.mockResolvedValue([]);
+  mocks.lock.mockResolvedValue([]);
   mocks.token.mockResolvedValue("google-token");
   mocks.club.mockResolvedValue({ id: clubId, billingStatus: "demo", firstBillingMonth: null, defaultPaymentAmount: null });
   mocks.coachGroup.mockResolvedValue({ id: coachGroupId });
