@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
+import BugReportBell from "@/components/admin/BugReportBell";
 import { ChevronLeft, ChevronRight, ImageIcon, Plus, SlidersHorizontal, X } from "lucide-react";
 import { BugReportDialog } from "@/components/BugReportDialog";
 import { DateInput, formatDateInputValue } from "@/components/DateInput";
@@ -395,6 +396,7 @@ export default function BugReportsClient() {
           <header className={styles.header}>
             <div className={styles.titleRow}>
               <h1 className={styles.title}>Сигнали</h1>
+              <BugReportBell live={false} refreshKey={data} />
               <button type="button" className={`${styles.button} ${styles.primary} ${styles.newReport}`} onClick={openNewReport}>
                 <Plus size={16} aria-hidden="true" />
                 Нов сигнал
