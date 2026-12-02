@@ -25,6 +25,8 @@ export function ImportFromSheetsModal({
   const [driveLoading, setDriveLoading] = useState(false);
   const [driveError, setDriveError] = useState("");
   const [selectedSheet, setSelectedSheet] = useState<DriveItem | null>(null);
+  const [phoneColumn, setPhoneColumn] = useState<string | null | undefined>(undefined);
+  const [sheetHeaders, setSheetHeaders] = useState<string[]>([]);
   const [previewRows, setPreviewRows] = useState<ParsedPlayerRow[]>([]);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState("");
@@ -113,16 +115,20 @@ export function ImportFromSheetsModal({
     setAssignments(new Set());
     setPreviewLoading(true);
     setPreviewError("");
+    setPhoneColumn(undefined);
+    setSheetHeaders([]);
     setStep("preview");
     try {
       const res = await fetch(
         `/api/admin/members/import-sheets?spreadsheetId=${encodeURIComponent(sheet.id)}`,
       );
-      const data = (await res.json()) as { rows?: ParsedPlayerRow[]; error?: string };
+      const data = (await res.json()) as { rows?: ParsedPlayerRow[]; headers?: string[]; phoneColumn?: string | null; error?: string };
       if (!res.ok) {
         setPreviewError(data.error ?? "Грешка при четене на таблицата.");
         return;
       }
+      setPhoneColumn(data.phoneColumn);
+      setSheetHeaders(data.headers ?? []);
       setPreviewRows(data.rows ?? []);
     } catch {
       setPreviewError("Грешка при свързване.");
@@ -322,7 +328,17 @@ export function ImportFromSheetsModal({
                       Отметнете персонализираните групи за всеки състезател. Отметката в заглавието избира всички.
                     </p>
                   )}
-                  <div className="amp-preview-table-wrap">
+                  {phoneColumn === null ? (
+                    <p className="amp-import-row-count" role="status">
+                      Не е разпозната колона за телефон на родител. Намерени заглавия: {sheetHeaders.filter(Boolean).join(" · ") || "—"}. Назовете колоната „Телефон на родител“ в първия ред.
+                    </p>
+                  ) : phoneColumn !== undefined ? (
+                    <p className="amp-import-row-count" role="status">
+                      Разпозната колона: „{phoneColumn}“. Телефон е попълнен за {previewRows.filter((row) => row.parentPhone).length} от {previewRows.length} състезатели.
+                    </p>
+                  ) : null}
+                  <p className="amp-import-row-count">Телефоните са от избраната таблица. Липсващ телефон няма да изтрие вече записан номер.</p>
+                  <div className="amp-preview-table-wrap" tabIndex={0} role="region" aria-label="Преглед на състезателите за импорт">
                     <table className={`amp-preview-table${visibleGroups.length > 0 ? " amp-preview-table--groups" : ""}`}>
                       <thead>
                         <tr>
@@ -351,6 +367,7 @@ export function ImportFromSheetsModal({
                             );
                           })}
                           <th>Роден</th>
+                          <th>Телефон на родител</th>
                           <th>№</th>
                           <th>Отбор</th>
                         </tr>
@@ -382,6 +399,7 @@ export function ImportFromSheetsModal({
                               );
                             })}
                             <td>{row.birthDateIso ? new Date(row.birthDateIso).toLocaleDateString("bg-BG") : <span className="amp-preview-missing">{row.warning ?? "—"}</span>}</td>
+                            <td>{row.parentPhone || <span className="amp-preview-missing">Няма в таблицата</span>}</td>
                             <td>{row.jerseyNumber ?? "—"}</td>
                             <td>{row.teamGroup ?? "—"}</td>
                           </tr>

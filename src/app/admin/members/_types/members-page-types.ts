@@ -293,6 +293,7 @@ type ParsedPlayerRow = {
   teamGroup: number | null;
   jerseyNumber: string | null;
   attendanceStartedAtIso?: string | null;
+  parentPhone?: string | null;
   warning?: string;
 };
 
