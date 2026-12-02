@@ -51,6 +51,16 @@ Coaches cannot open it.
 
 ## Push for new reports
 
+Platform admins also have a report bell on `/admin/players` and `/admin/bug-reports`.
+It shows the 10 latest reports across all clubs, with the sender role, child name or coach
+group when recorded, club, and a description preview of up to 160 characters followed by
+an ellipsis when truncated. Member submissions are labeled **Родител / състезател**:
+the card identifies the child, not whether the parent or child submitted it.
+Selecting an item opens the existing report details dialog. **Всички сигнали** opens the full list.
+The badge counts reports with status `new`; opening the bell does not change a report's status.
+Updates use SSE, sharing the reports page's existing stream. An open bell keeps its list
+stable and offers **Обнови списъка** when its contents change. Browser push payloads stay unchanged.
+
 Platform admins can get a push on a device for each new report.
 On `/admin/players`, press **Включи известия за сигнали**. Press it again to turn it off on that device.
 

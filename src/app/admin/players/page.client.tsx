@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import AdminLogoutButton from "@/components/admin/AdminLogoutButton";
+import BugReportBell from "@/components/admin/BugReportBell";
 import { DemoNotificationPanel } from "./_components/DemoNotificationPanel";
 import { CoachNotificationPanel } from "./_components/CoachNotificationPanel";
 import { BugReportPushToggle } from "./_components/BugReportPushToggle";
@@ -93,8 +94,10 @@ export default function AdminPlayersPage() {
             display: "flex",
             justifyContent: "flex-end",
             marginBottom: "10px",
+            gap: "12px",
           }}
         >
+          <BugReportBell />
           <AdminLogoutButton />
         </div>
         <div className="mp-header">
