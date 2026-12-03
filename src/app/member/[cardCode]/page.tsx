@@ -12,7 +12,15 @@ import {
 } from "@/lib/memberScheduleCountdown";
 import { buildMemberTrainingAttendanceRequest } from "@/lib/memberTrainingAttendance";
 import { parsePlayerWeight, playerFieldEnabled } from "@/lib/playerFields";
-import { getCompatiblePushSubscription } from "@/lib/push/browser";
+import { registerServiceWorker } from "@/lib/push/browser";
+import {
+  readMemberPushEndpoint,
+  reconcileMemberPushSubscription,
+  rememberMemberPushEndpoint,
+  saveMemberBrowserSubscription,
+  subscribeMemberBrowser,
+  withMemberPushLock,
+} from "@/lib/push/memberSubscription";
 import { uploadImage } from "@/lib/uploadImage";
 import {
   createMemberNotificationInbox,
@@ -89,7 +97,15 @@ export default function MemberCardPage({
   const [viewerRoleChecked, setViewerRoleChecked] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isEnablingPush, setIsEnablingPush] = useState(false);
-  const [isPushEnabled, setIsPushEnabled] = useState(false);
+  const [pushState, setPushState] = useState<{
+    cardCode: string;
+    status: "enabled" | "disabled" | "error";
+  } | null>(null);
+  const [pushCheckAttempt, setPushCheckAttempt] = useState(0);
+  const pushStatus = pushState?.cardCode === normalizedCardCode ? pushState.status : null;
+  const isPushEnabled = pushStatus === "enabled";
+  const pushMemberId = member?.cardCode === normalizedCardCode ? member.id : undefined;
+  const memberPushUrl = `/api/members/${encodeURIComponent(normalizedCardCode)}/push-subscriptions`;
   const [pushStatusMessage, setPushStatusMessage] = useState("");
   const [pushStatusTone, setPushStatusTone] = useState<"success" | "danger">(
     "success",
@@ -1099,55 +1115,68 @@ export default function MemberCardPage({
   }, []);
 
   useEffect(() => {
-    const detectExistingPushSubscription = async () => {
-      if (typeof window === "undefined") {
-        return;
-      }
+    if (!viewerRoleChecked || isAdmin || isCoach || !pushMemberId) return;
 
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    async function checkPushSubscription(memberId: string) {
       const supportsPush =
         window.isSecureContext &&
         "serviceWorker" in navigator &&
         "PushManager" in window &&
         "Notification" in window;
 
-      if (!supportsPush) {
-        setIsPushEnabled(false);
-        return;
-      }
-
       try {
-        const registration = await navigator.serviceWorker.register("/sw.js");
-        await navigator.serviceWorker.ready;
-        const existingSubscription =
-          await registration.pushManager.getSubscription();
-        if (!existingSubscription) {
-          setIsPushEnabled(false);
-          return;
+        let endpoint: string | null = null;
+        const previousEndpoint = readMemberPushEndpoint(memberId);
+        if (supportsPush && Notification.permission === "granted") {
+          const registration = await registerServiceWorker();
+          signal.throwIfAborted();
+          endpoint = await reconcileMemberPushSubscription({
+            read: () => registration.pushManager.getSubscription(),
+            isActive: async (currentEndpoint) => {
+              const search = new URLSearchParams({ endpoint: currentEndpoint });
+              const response = await fetch(`${memberPushUrl}?${search}`, {
+                cache: "no-store",
+                signal,
+              });
+              if (!response.ok) throw new Error("Failed to check push subscription");
+              const payload = await response.json();
+              if (typeof payload?.isActive !== "boolean") {
+                throw new Error("Invalid push subscription status");
+              }
+              return payload.isActive;
+            },
+            subscribe: () => subscribeMemberBrowser(registration, signal),
+            save: async (subscription) => {
+              signal.throwIfAborted();
+              if (readMemberPushEndpoint(memberId) !== previousEndpoint) {
+                throw new Error("Push subscription preference changed");
+              }
+              await saveMemberBrowserSubscription(memberPushUrl, subscription);
+              rememberMemberPushEndpoint(memberId, subscription.endpoint);
+            },
+          }, true, navigator.locks ? previousEndpoint : null);
         }
 
-        const search = new URLSearchParams({
-          endpoint: existingSubscription.endpoint,
-        });
-        const response = await fetch(
-          `/api/members/${encodeURIComponent(normalizedCardCode)}/push-subscriptions?${search.toString()}`,
-          { cache: "no-store" },
-        );
-
-        if (!response.ok) {
-          setIsPushEnabled(false);
-          return;
+        if (signal.aborted) return;
+        if (endpoint && readMemberPushEndpoint(memberId) === previousEndpoint) {
+          rememberMemberPushEndpoint(memberId, endpoint);
         }
-
-        const payload = (await response.json()) as { isActive?: unknown };
-        setIsPushEnabled(Boolean(payload.isActive));
-      } catch (subscriptionError) {
-        console.error("Detect push subscription error:", subscriptionError);
-        setIsPushEnabled(false);
+        setPushState({ cardCode: normalizedCardCode, status: endpoint ? "enabled" : "disabled" });
+      } catch {
+        if (!signal.aborted) {
+          setPushState({ cardCode: normalizedCardCode, status: "error" });
+        }
       }
-    };
+    }
 
-    void detectExistingPushSubscription();
-  }, []);
+    void withMemberPushLock(async () => {
+      if (!signal.aborted) await checkPushSubscription(pushMemberId);
+    });
+    return () => controller.abort();
+  }, [isAdmin, isCoach, memberPushUrl, normalizedCardCode, pushCheckAttempt, pushMemberId, viewerRoleChecked]);
 
   const handleEnablePushNotifications = async () => {
     setPushStatusMessage("");
@@ -1179,47 +1208,14 @@ export default function MemberCardPage({
         return;
       }
 
-      const registration = await navigator.serviceWorker.register("/sw.js");
-      await navigator.serviceWorker.ready;
-
-      const keyResponse = await fetch("/api/push/public-key", {
-        cache: "no-store",
+      await withMemberPushLock(async () => {
+        const registration = await registerServiceWorker();
+        const subscription = await subscribeMemberBrowser(registration);
+        await saveMemberBrowserSubscription(memberPushUrl, subscription);
+        if (pushMemberId) rememberMemberPushEndpoint(pushMemberId, subscription.endpoint);
       });
-      if (!keyResponse.ok) {
-        const payload = await keyResponse.json().catch(() => ({}));
-        throw new Error(
-          typeof payload.error === "string"
-            ? payload.error
-            : "Missing VAPID server configuration.",
-        );
-      }
 
-      const { publicKey } = (await keyResponse.json()) as { publicKey: string };
-
-      const subscription = await getCompatiblePushSubscription(
-        registration,
-        publicKey,
-      );
-
-      const saveResponse = await fetch(
-        `/api/members/${encodeURIComponent(normalizedCardCode)}/push-subscriptions`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ subscription: subscription.toJSON() }),
-        },
-      );
-
-      if (!saveResponse.ok) {
-        const payload = await saveResponse.json().catch(() => ({}));
-        throw new Error(
-          typeof payload.error === "string"
-            ? payload.error
-            : "Failed to enable push notifications.",
-        );
-      }
-
-      setIsPushEnabled(true);
+      setPushState({ cardCode: normalizedCardCode, status: "enabled" });
       setPushStatusMessage("");
       setPushStatusTone("success");
     } catch (pushError) {
@@ -1229,7 +1225,7 @@ export default function MemberCardPage({
           ? pushError.message
           : "Unexpected push setup error.",
       );
-      setIsPushEnabled(false);
+      setPushState({ cardCode: normalizedCardCode, status: "disabled" });
     } finally {
       setIsEnablingPush(false);
     }
@@ -1259,47 +1255,42 @@ export default function MemberCardPage({
 
     setIsEnablingPush(true);
     try {
-      const registration = await navigator.serviceWorker.register("/sw.js");
-      await navigator.serviceWorker.ready;
+      await withMemberPushLock(async () => {
+        const registration = await registerServiceWorker();
+        const existingSubscription = await registration.pushManager.getSubscription();
+        const endpoint = existingSubscription?.endpoint ??
+          (pushMemberId ? readMemberPushEndpoint(pushMemberId) : null);
 
-      const existingSubscription =
-        await registration.pushManager.getSubscription();
-      if (!existingSubscription) {
-        setIsPushEnabled(false);
-        setPushStatusMessage("Известията вече са изключени.");
-        setPushStatusTone("danger");
-        return;
-      }
+        if (endpoint) {
+          const deleteResponse = await fetch(memberPushUrl, {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ endpoint }),
+          });
 
-      const endpoint = existingSubscription.endpoint;
+          if (!deleteResponse.ok) {
+            const payload = await deleteResponse.json().catch(() => ({}));
+            throw new Error(
+              typeof payload.error === "string"
+                ? payload.error
+                : "Failed to disable push notifications.",
+            );
+          }
 
-      const deleteResponse = await fetch(
-        `/api/members/${encodeURIComponent(normalizedCardCode)}/push-subscriptions`,
-        {
-          method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ endpoint }),
-        },
-      );
+          if (pushMemberId) rememberMemberPushEndpoint(pushMemberId, null);
+          const deletePayload = (await deleteResponse.json().catch(() => ({}))) as {
+            shouldUnsubscribeBrowser?: unknown;
+          };
 
-      if (!deleteResponse.ok) {
-        const payload = await deleteResponse.json().catch(() => ({}));
-        throw new Error(
-          typeof payload.error === "string"
-            ? payload.error
-            : "Failed to disable push notifications.",
-        );
-      }
+          if (deletePayload.shouldUnsubscribeBrowser !== false) {
+            await existingSubscription?.unsubscribe();
+          }
+        } else if (pushMemberId) {
+          rememberMemberPushEndpoint(pushMemberId, null);
+        }
+      });
 
-      const deletePayload = (await deleteResponse.json().catch(() => ({}))) as {
-        shouldUnsubscribeBrowser?: unknown;
-      };
-
-      if (deletePayload.shouldUnsubscribeBrowser !== false) {
-        await existingSubscription.unsubscribe();
-      }
-
-      setIsPushEnabled(false);
+      setPushState({ cardCode: normalizedCardCode, status: "disabled" });
       setPushStatusMessage("Известията са изключени.");
       setPushStatusTone("danger");
     } catch (pushError) {
@@ -2601,7 +2592,17 @@ export default function MemberCardPage({
 
           {canUseNotifications &&
             (!isIPhoneDevice || isStandaloneMode) &&
-            (isPushEnabled ? (
+            (pushStatus === "error" ? (
+              <button
+                className="bell-btn"
+                onClick={() => {
+                  setPushState(null);
+                  setPushCheckAttempt((attempt) => attempt + 1);
+                }}
+              >
+                Провери отново
+              </button>
+            ) : isPushEnabled ? (
               <button
                 className="bell-btn bell-btn--disable"
                 onClick={handleDisablePushNotifications}
@@ -2614,7 +2615,7 @@ export default function MemberCardPage({
                 )}
                 {isEnablingPush ? "Изключване..." : "Изключване на известия"}
               </button>
-            ) : (
+            ) : pushStatus === "disabled" ? (
               <button
                 className="bell-btn"
                 onClick={handleEnablePushNotifications}
@@ -2627,7 +2628,7 @@ export default function MemberCardPage({
                 )}
                 {isEnablingPush ? "Активиране..." : "Активиране на известия"}
               </button>
-            ))}
+            ) : null)}
 
           {canUseNotifications && isIPhoneDevice && !isStandaloneMode && (
             <>
@@ -2687,7 +2688,13 @@ export default function MemberCardPage({
           )}
         </div>
 
-        {canUseNotifications && !isPushEnabled && (
+        {canUseNotifications && pushStatus === "error" && (
+          <p className="push-hint" role="status">
+            Състоянието на известията не може да се провери.
+          </p>
+        )}
+
+        {canUseNotifications && pushStatus === "disabled" && (
           <p className="push-hint">
             Получавайте push известия дори когато браузърът е затворен.
           </p>
