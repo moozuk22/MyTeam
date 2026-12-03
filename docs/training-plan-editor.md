@@ -30,7 +30,7 @@ After a coach adds a plan to a training, the microcycle replaces the plan list i
 
 Choose **Категория** in the editor. In Konva, **Запази** saves the category alongside the drawing, and local recovery preserves unsaved category changes. Every club starts with **Атака**, **Защита**, **Преход атака в защита**, **Преход защита в атака**, and **Статични положения**. Plans using a retired default keep that category as a club category. In the editor, **Нова категория** adds a category for the current club and selects it in the form. A plan can have one category or remain uncategorized. The list can filter by category, including **Без категория**, and copies retain their category. Plans without a category stay uncategorized.
 
-In the training plans list, **Моите** shows plans created by the signed-in account. **Клуб** shows all plans for the selected club, including older plans without a recorded creator. Both buttons work with the category filter. Under **Клуб**, **Филтър по треньор** lists coach groups with attributed plans in the selected club.
+In the training plans list, **Моите** shows plans created by the active coach group. On the club page, **Моите** shows plans created by the signed-in account. **Клуб** shows all plans for the selected club, including older plans without a recorded creator. Both buttons work with the category filter. Under **Клуб**, **Филтър по треньор** lists coach groups with attributed plans in the selected club.
 
 The scope buttons and coach options show totals for the selected club across all categories and pages.
 The list supports grid and list views and can sort by most or least recently updated. The selected order applies to every page of results.

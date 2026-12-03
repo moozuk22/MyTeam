@@ -67,6 +67,15 @@ it("counts all club plans and only the signed-in user's plans within that club",
   expect(mocks.count.mock.calls).toEqual([[{ where: { clubId: club } }]]);
 });
 
+it("counts the active coach group's plans regardless of the account author", async () => {
+  mocks.count.mockClear().mockResolvedValueOnce(52).mockResolvedValueOnce(2);
+  expect(await countTrainingPlansByScope(club, "env-admin", other)).toEqual({ club: 52, mine: 2 });
+  expect(mocks.count.mock.calls).toEqual([
+    [{ where: { clubId: club } }],
+    [{ where: { clubId: club, createdByCoachGroupId: other } }],
+  ]);
+});
+
 it("scopes both the coach options and their plan counts to the selected club", async () => {
   await listTrainingPlanCoaches(club);
   expect(mocks.findCoaches).toHaveBeenCalledWith({

@@ -23,11 +23,13 @@ export function listTrainingPlanCoaches(clubId: string) {
   });
 }
 
-export async function countTrainingPlansByScope(clubId: string, userId: string) {
+export async function countTrainingPlansByScope(clubId: string, userId: string, coachGroupId?: string) {
+  const mineFilter = coachGroupId ? { createdByCoachGroupId: coachGroupId }
+    : TRAINING_UUID_PATTERN.test(userId) ? { createdByUserId: userId } : null;
   const [club, mine] = await Promise.all([
     prisma.trainingPlan.count({ where: { clubId } }),
-    TRAINING_UUID_PATTERN.test(userId)
-      ? prisma.trainingPlan.count({ where: { clubId, createdByUserId: userId } })
+    mineFilter
+      ? prisma.trainingPlan.count({ where: { clubId, ...mineFilter } })
       : 0,
   ]);
   return { club, mine };

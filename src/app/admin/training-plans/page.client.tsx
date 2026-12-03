@@ -21,7 +21,6 @@ import {
   Plus,
   Trash2,
   UserRound,
-  Waypoints,
   Images,
   Search,
 } from "lucide-react";
@@ -233,8 +232,10 @@ export default function TrainingPlansClient({
   async function loadMore() {
     if (!nextCursor || loadingMore || isFiltering) return;
     const params = new URLSearchParams({ cursor: nextCursor });
-    if (scope === "mine") params.set("scope", scope);
-    else if (coachFilter) params.set("coachId", coachFilter);
+    if (scope === "mine") {
+      params.set("scope", scope);
+      if (coachGroupId) params.set("coachGroupId", coachGroupId);
+    } else if (coachFilter) params.set("coachId", coachFilter);
     if (categoryFilter) params.set("category", categoryFilter);
     if (oldestFirst) params.set("sort", "oldest");
     if (search) params.set("search", search);
@@ -398,7 +399,6 @@ export default function TrainingPlansClient({
                     if (scope !== option) changeFilter({ nextScope: option });
                   }}
                 >
-                  {option === "club" && <Waypoints size={20} aria-hidden="true" />}
                   <span>{option === "mine" ? "Моите" : "Клуб"}
                     {scopeCounts?.[option] !== undefined && <span className="tp-scope-count"> ({scopeCounts[option]})</span>}
                   </span>

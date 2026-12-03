@@ -48,13 +48,17 @@ export async function GET(
   const coach = request.nextUrl.searchParams.get("coachId");
   if (coach && !UUID_RE.test(coach))
     return NextResponse.json({ error: "Невалиден треньор." }, { status: 400 });
+  const requestedCoachGroupId = scope === "mine" ? request.nextUrl.searchParams.get("coachGroupId") : null;
+  const coachGroup = await findTrainingPlanCoachGroup(id, requestedCoachGroupId);
+  if (requestedCoachGroupId !== null && !coachGroup)
+    return NextResponse.json({ error: "Невалидна група на треньора." }, { status: 400 });
   return NextResponse.json(
     await listTrainingPlans(
       id,
       cursor,
       category || undefined,
-      scope === "mine" ? session.sub : undefined,
-      scope === "mine" ? undefined : coach || undefined,
+      scope === "mine" && !coachGroup ? session.sub : undefined,
+      scope === "mine" ? coachGroup?.id : coach || undefined,
       request.nextUrl.searchParams.get("sort") === "oldest",
       (request.nextUrl.searchParams.get("search") ?? "").slice(0, 200),
     ),
