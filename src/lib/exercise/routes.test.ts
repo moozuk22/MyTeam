@@ -446,6 +446,28 @@ describe("training plan access and persistence", () => {
     expect((await list(new NextRequest(url, { headers }), params)).status).toBe(400);
     expect(mocks.queryRaw).toHaveBeenCalledTimes(2);
   });
+  it("paginates Mine for the active coach group and rejects a group outside the club", async () => {
+    const url = new URL(request("GET").url);
+    const headers = { cookie: "admin_session=test" };
+    url.searchParams.set("scope", "mine");
+    url.searchParams.set("coachGroupId", otherClub);
+    url.searchParams.set("cursor", id);
+    mocks.coachGroup.mockResolvedValueOnce({ id: otherClub, name: "Треньор Иванов" });
+    expect((await list(new NextRequest(url, { headers }), params)).status).toBe(200);
+    expect(mocks.coachGroup).toHaveBeenCalledWith({
+      where: { id: otherClub, clubId: club },
+      select: { id: true, name: true },
+    });
+    const query = mocks.queryRaw.mock.calls[0][0];
+    expect(query.text).toContain("created_by_coach_group_id =");
+    expect(query.text).not.toContain("created_by_user_id =");
+    expect(query.values).toEqual([club, otherClub, id, club]);
+
+    mocks.coachGroup.mockResolvedValueOnce(null);
+    expect((await list(new NextRequest(url, { headers }), params)).status).toBe(400);
+    expect(mocks.queryRaw).toHaveBeenCalledTimes(1);
+  });
+
   it("applies the club coach filter and keeps Mine tied to the session account", async () => {
     const url = new URL(request("GET").url);
     const headers = { cookie: "admin_session=test" };
