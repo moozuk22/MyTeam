@@ -49,6 +49,17 @@ body:has(.td-save-choice[open]) {
 .td-library .tp-heading p { margin-bottom: 0; color: var(--plan-muted); }
 .td-library .tp-empty { background: var(--plan-card); padding: 24px 16px; line-height: 1.6; }
 
+.td-document-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 12px;
+  margin-block: 16px;
+}
+
+.td-document-filters .tp-field {
+  margin: 0;
+}
+
 /* Document library: one card per saved plan. */
 .td-document-grid {
   display: grid;

@@ -5,6 +5,7 @@ import BackLink from "../BackLink";
 import SectionNav from "../SectionNav";
 import SubscriptionNotice from "../SubscriptionNotice";
 
+import type { DocumentFacet, DocumentFacets } from "@/lib/exercise/documentList";
 import { useBrowserDialogs } from "@/components/admin/BrowserDialogProvider";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -23,7 +24,10 @@ const DocumentSheet = dynamic(() => import("./DocumentSheet"), {
 
 const replaceQuery = (replace?: string) => replace ? `&replace=${replace}` : "";
 
-type Page = { documents: DocumentSummary[]; nextCursor: string | null };
+type Page = { documents: DocumentSummary[]; nextCursor: string | null; facets?: DocumentFacets };
+
+const initialFilters = { sort: "date", period: "", gameMoment: "", microcycle: "", group: "" };
+const facetLabels: Record<DocumentFacet, string> = { period: "Период", gameMoment: "Момент от играта", microcycle: "Микроцикъл", group: "Група" };
 
 function DocumentListSkeleton() {
   return <div className="td-document-grid" role="status" aria-label="Зареждане" aria-busy="true">
@@ -98,6 +102,8 @@ function DocumentList({ clubId, coach, endpoint, drawingEndpoint, listHref, back
   backHref: string; context: string; clubLogoUrl?: string; location: string; target?: SessionTarget; replace?: string }) {
   const dialogs = useBrowserDialogs();
   const [page, setPage] = useState<Page>();
+  const [filters, setFilters] = useState(initialFilters);
+  const [facets, setFacets] = useState<DocumentFacets>();
   const [cursor, setCursor] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
@@ -108,18 +114,28 @@ function DocumentList({ clubId, coach, endpoint, drawingEndpoint, listHref, back
 
   useEffect(() => {
     const abort = new AbortController();
-    const url = cursor ? `${endpoint}?cursor=${encodeURIComponent(cursor)}` : endpoint;
-    void documentRequest<Page>(url, "План-конспектите не могат да се заредят.", { signal: abort.signal }, coach)
-      .then(setPage)
+    const query = new URLSearchParams(filters);
+    if (cursor) query.set("cursor", cursor);
+    void documentRequest<Page>(`${endpoint}?${query}`, "План-конспектите не могат да се заредят.", { signal: abort.signal }, coach)
+      .then(result => {
+        if (abort.signal.aborted) return;
+        setPage(result);
+        if (result.facets) setFacets(result.facets);
+      })
       .catch((failure: Error) => { if (!abort.signal.aborted) setError(failure.message); });
     return () => abort.abort();
-  }, [endpoint, cursor, attempt, coach]);
+  }, [endpoint, cursor, attempt, coach, filters]);
 
   function navigate(next: string | null) {
     setPage(undefined);
     setError("");
     setCursor(next);
     setAttempt((value) => value + 1);
+  }
+
+  function changeFilter(field: keyof typeof filters, value: string) {
+    setFilters({ ...filters, [field]: value });
+    navigate(null);
   }
 
   async function linkDocument(id: string) {
@@ -148,7 +164,7 @@ function DocumentList({ clubId, coach, endpoint, drawingEndpoint, listHref, back
       await documentRequest(`${endpoint}/${item.id}?revision=${item.revision}`, "План-конспектът не може да се изтрие.", {
         method: "DELETE",
       }, coach);
-      navigate(cursor);
+      navigate(null);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "План-конспектът не може да се изтрие.");
     } finally {
@@ -175,11 +191,34 @@ function DocumentList({ clubId, coach, endpoint, drawingEndpoint, listHref, back
     {!choose && <SectionNav location={location} current="documents" />}
     <SubscriptionNotice clubId={clubId} />
     {choose && <h2>{replace ? "Избери друг план-конспект" : "Избери съществуващ план-конспект"}</h2>}
+    <div className="td-document-filters" role="group" aria-label="Филтри за план-конспекти">
+      {(Object.keys(facetLabels) as DocumentFacet[]).map(field => {
+        const options = facets?.[field] ?? [];
+        const selected = filters[field];
+        const id = `td-filter-${field}`;
+        return <div className="tp-field" key={field}>
+          <label htmlFor={id}><span>{facetLabels[field]}</span></label>
+          <select id={id} value={selected} disabled={!options.length && !selected} onChange={event => changeFilter(field, event.target.value)}>
+            <option value="">Всички</option>
+            {selected && !options.some(option => option.value === selected) && <option value={selected}>{selected}</option>}
+            {options.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </div>;
+      })}
+      <div className="tp-field">
+        <label htmlFor="td-filter-sort"><span>Подреждане</span></label>
+        <select id="td-filter-sort" value={filters.sort} onChange={event => changeFilter("sort", event.target.value)}>
+          <option value="date">Най-нови</option>
+          <option value="date-asc">Най-стари</option>
+        </select>
+      </div>
+    </div>
     {error && <div role="alert" className="td-feedback">
       {error} <button type="button" className="tp-secondary-btn" onClick={() => navigate(null)}>Обнови списъка</button>
     </div>}
     {!page && !error && <DocumentListSkeleton />}
-    {page?.documents.length === 0 && <div className="tp-empty">Няма запазени план-конспекти на тази страница.</div>}
+    {page?.documents.length === 0 && <div className="tp-empty">{filters.period || filters.gameMoment || filters.microcycle || filters.group
+      ? "Няма план-конспекти по избраните филтри." : "Няма запазени план-конспекти на тази страница."}</div>}
     {!!page?.documents.length && <ul className="td-document-grid">
       {page.documents.map((item) => {
         const card = <DocumentCardContent item={item} />;

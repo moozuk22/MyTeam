@@ -4,6 +4,7 @@ import { authorizeTraining, findTrainingPlanCoachGroup, UUID_RE } from "@/lib/ex
 import { currentCompetitionSeason, readDocumentInput, summarizeDocument } from "@/lib/exercise/document";
 import { storeDocumentImages, syncDocumentImages, TrainingImageError, withTrainingImages } from "@/lib/exercise/imageStorage";
 import type { PlanContent } from "@/lib/exercise/document";
+import { listFilteredDocuments, readDocumentListFilters } from "@/lib/exercise/documentList";
 import { documentDetail, snapshotDocument } from "@/lib/exercise/documentStorage";
 
 import { canLinkTraining, linkTrainingDocument, replacedDocument, sessionOrigin, sessionTarget } from "@/lib/exercise/trainingSession";
@@ -23,12 +24,17 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const cursor = request.nextUrl.searchParams.get("cursor");
   const coach = request.headers.get("x-coach-group");
   const readAll = canReadAllClubDocuments(session, coach);
-  const where = readAll ? { clubId } : { clubId, ownerId: await documentOwnerFilter(clubId, session.sub, coach) };
+  const owner = readAll ? undefined : await documentOwnerFilter(clubId, session.sub, coach);
+  const where = { clubId, ownerId: owner };
+  const filterRequested = request.nextUrl.searchParams.has("sort");
+  const filters = filterRequested ? readDocumentListFilters(request.nextUrl.searchParams) : null;
+  if (filterRequested && !filters) return NextResponse.json({ error: "Невалидни филтри." }, { status: 400 });
   if (cursor && (!UUID_RE.test(cursor) || !await prisma.trainingPlanDocument.findFirst({
     where: { ...where, id: cursor }, select: { id: true },
   }))) return NextResponse.json({ error: "Невалидна страница." }, { status: 400 });
 
-  const rows = await prisma.trainingPlanDocument.findMany({
+  const filtered = filters ? await listFilteredDocuments(clubId, owner, filters, cursor) : undefined;
+  const rows = filtered?.rows ?? await prisma.trainingPlanDocument.findMany({
     where,
     orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
     ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
@@ -44,7 +50,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     usageCount: totals.get(row.id) ?? 0,
     ...(readAll && ownerId !== session.sub && { readOnly: true }),
   }));
-  return NextResponse.json({ documents, nextCursor: rows.length > 25 ? documents[24].id : null },
+  return NextResponse.json({ documents, facets: filtered?.facets, nextCursor: rows.length > 25 ? documents[24].id : null },
     { headers: { "Cache-Control": "private, no-store" } });
 }
 
