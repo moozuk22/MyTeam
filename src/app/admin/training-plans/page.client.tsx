@@ -70,6 +70,7 @@ export default function TrainingPlansClient({
   coaches,
   coachFilter,
   coachGroupId,
+  showDocuments,
   oldestFirst = false,
   initialCursor = null,
 }: {
@@ -84,6 +85,7 @@ export default function TrainingPlansClient({
   coaches: readonly (ClubOption & { _count?: { trainingPlans: number } })[];
   coachFilter: string;
   coachGroupId?: string;
+  showDocuments?: boolean;
   oldestFirst?: boolean;
   initialCursor?: string | null;
 }) {
@@ -369,7 +371,7 @@ export default function TrainingPlansClient({
           </div>
         )}
 
-        {selectedClubId && <SectionNav location={location.toString()} current="drawings" />}
+        {selectedClubId && <SectionNav location={location.toString()} current="drawings" showDocuments={showDocuments} />}
 
         {selectedClubId && (
           <div className="tp-category-controls">

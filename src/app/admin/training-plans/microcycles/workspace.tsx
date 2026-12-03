@@ -99,7 +99,7 @@ function PaperSheet({ clubName, logoUrl, week, content, action }: { action?: (id
 }
 
 /** `restore` opens a training after the plan editor. `openGroup` opens the microcycle of a group, for example from a coach notification. */
-export default function Workspace({ restore, openGroup, clubId, coachGroupId, initialWeek, clubLogoUrl, competitionSeason }: { restore?: SessionTarget; openGroup?: { groupKey: string; week: string }; competitionSeason: CompetitionSeason; clubId: string; coachGroupId?: string; initialWeek: string; clubLogoUrl?: string }) {
+export default function Workspace({ restore, openGroup, clubId, coachGroupId, showDocuments, initialWeek, clubLogoUrl, competitionSeason }: { restore?: SessionTarget; openGroup?: { groupKey: string; week: string }; competitionSeason: CompetitionSeason; clubId: string; coachGroupId?: string; showDocuments: boolean; initialWeek: string; clubLogoUrl?: string }) {
   const [week, setWeek] = useState(restore?.week ?? openGroup?.week ?? initialWeek);
   const [data, setData] = useState<Data>();
   const [selected, setSelected] = useState("");
@@ -421,7 +421,7 @@ export default function Workspace({ restore, openGroup, clubId, coachGroupId, in
           {data ? <p>{data.club.name}</p> : <p aria-hidden="true"><span className="mc-line mc-line--title" /></p>}
         </div>
       </header>
-      <SectionNav location={location} current="microcycles" onNavigate={guardNavigation} />
+      <SectionNav location={location} current="microcycles" showDocuments={showDocuments} onNavigate={guardNavigation} />
       <SubscriptionNotice clubId={clubId} />
 
       <section className="mc-week" aria-label="Седмица">

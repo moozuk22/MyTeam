@@ -68,15 +68,18 @@ export default async function TrainingPlansPage({
   const coachFilter = scope === "club" && UUID_RE.test(requestedCoach) ? requestedCoach : "";
   const requestedCoachGroupId = firstParam(resolvedSearchParams.coachGroupId);
   const search = firstParam(resolvedSearchParams.q).slice(0, 200);
-  const [categories, result, coachGroup, coaches, scopeCounts] = defaultClubId
+  const [categories, result, coachGroup, coaches, scopeCounts, firstCoachGroup] = defaultClubId
     ? await Promise.all([
         listTrainingPlanCategories(defaultClubId),
         listTrainingPlans(defaultClubId, null, categoryFilter, scope === "mine" ? session.sub : undefined, coachFilter, oldestFirst, search),
         findTrainingPlanCoachGroup(defaultClubId, requestedCoachGroupId),
         scope === "club" ? listTrainingPlanCoaches(defaultClubId) : [],
         countTrainingPlansByScope(defaultClubId, session.sub),
+        requestedCoachGroupId ? null : prisma.coachGroup.findFirst({
+          where: { clubId: defaultClubId }, select: { id: true },
+        }),
       ])
-    : [[], { plans: [], nextCursor: null }, null, [], { club: 0, mine: 0 }] as const;
+    : [[], { plans: [], nextCursor: null }, null, [], { club: 0, mine: 0 }, null] as const;
   if (requestedCoachGroupId && !coachGroup) notFound();
   const invalidCategory = categoryFilter && categoryFilter !== "uncategorized" &&
     !categories.some((category) => category.id === categoryFilter);
@@ -103,6 +106,7 @@ export default async function TrainingPlansPage({
       oldestFirst={oldestFirst}
       scopeCounts={scopeCounts}
       coachGroupId={coachGroup?.id}
+      showDocuments={Boolean(coachGroup || !firstCoachGroup)}
       clubs={clubs}
       initialCategories={categories}
       categoryFilter={categoryFilter}

@@ -17,11 +17,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   if (!session) redirect("/admin/login");
   if (!p.clubId || !UUID_RE.test(p.clubId) || !canAccessTrainingClub(session, p.clubId)) notFound();
   if (p.coachGroupId !== undefined && !await findTrainingPlanCoachGroup(p.clubId, p.coachGroupId)) notFound();
-  const club = await prisma.club.findUnique({ where: { id: p.clubId }, select: { imageUrl: true, emblemUrl: true } });
+  const club = await prisma.club.findUnique({ where: { id: p.clubId }, select: { imageUrl: true, emblemUrl: true, coachGroups: { take: 1, select: { id: true } } } });
   const storedLogo = (club?.imageUrl || club?.emblemUrl)?.trim();
   const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
   const clubLogoUrl = storedLogo && /^https?:\/\//i.test(storedLogo)
     ? applyCloudinaryTransformToUrl(storedLogo, "w_240,h_240,c_limit,f_auto,q_auto:eco")
     : storedLogo && cloudName ? buildCloudinaryUrlFromUploadPath(storedLogo, cloudName, "w_240,h_240,c_limit,f_auto,q_auto:eco") : storedLogo;
-  return <Workspace restore={sessionTarget(p) ?? undefined} openGroup={groupTarget(p) ?? undefined} competitionSeason={currentCompetitionSeason()} clubId={p.clubId} coachGroupId={p.coachGroupId} clubLogoUrl={clubLogoUrl || undefined} initialWeek={monday(getTodayIsoDateInTimeZone("Europe/Sofia"))} />;
+  return <Workspace restore={sessionTarget(p) ?? undefined} openGroup={groupTarget(p) ?? undefined} competitionSeason={currentCompetitionSeason()} clubId={p.clubId} coachGroupId={p.coachGroupId} showDocuments={Boolean(p.coachGroupId || !club?.coachGroups.length)} clubLogoUrl={clubLogoUrl || undefined} initialWeek={monday(getTodayIsoDateInTimeZone("Europe/Sofia"))} />;
 }
