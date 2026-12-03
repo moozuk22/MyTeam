@@ -5,13 +5,13 @@ import BackLink from "../BackLink";
 import SectionNav from "../SectionNav";
 import SubscriptionNotice from "../SubscriptionNotice";
 
-import type { DocumentFacet, DocumentFacets } from "@/lib/exercise/documentList";
+import type { DocumentFacet, DocumentFacets, DocumentPagination } from "@/lib/exercise/documentList";
 import { useBrowserDialogs } from "@/components/admin/BrowserDialogProvider";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { ArrowLeft, Check, Eye, FileText, PenLine, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Eye, FileText, PenLine, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { type CompetitionSeason, type DocumentSummary, type SavedDocument } from "@/lib/exercise/document";
 import { deleteQuestion, DocumentCardContent, formatUpdated } from "./DocumentCard";
 import FinanceSkeleton from "../../members/_components/FinanceSkeleton";
@@ -24,10 +24,31 @@ const DocumentSheet = dynamic(() => import("./DocumentSheet"), {
 
 const replaceQuery = (replace?: string) => replace ? `&replace=${replace}` : "";
 
-type Page = { documents: DocumentSummary[]; nextCursor: string | null; facets?: DocumentFacets };
+type Page = { documents: DocumentSummary[]; pagination: DocumentPagination; facets?: DocumentFacets; documentCount?: number };
 
 const initialFilters = { sort: "date", period: "", gameMoment: "", microcycle: "", group: "" };
 const facetLabels: Record<DocumentFacet, string> = { period: "Период", gameMoment: "Момент от играта", microcycle: "Микроцикъл", group: "Група" };
+
+function DocumentPaginationControls({ pageNumber, totalPages, disabled, onNavigate }: DocumentPagination & {
+  disabled: boolean; onNavigate: (pageNumber: number) => void;
+}) {
+  const buttons = [
+    { label: "Първа страница", Icon: ChevronsLeft, destination: 1, atLimit: pageNumber === 1 },
+    { label: "Предишна страница", Icon: ChevronLeft, destination: pageNumber - 1, atLimit: pageNumber === 1 },
+    { label: "Следваща страница", Icon: ChevronRight, destination: pageNumber + 1, atLimit: pageNumber === totalPages },
+    { label: "Последна страница", Icon: ChevronsRight, destination: totalPages, atLimit: pageNumber === totalPages },
+  ];
+
+  return <nav className="td-document-pagination" aria-label="Страници с план-конспекти">
+    <span className="td-document-page-number">Страница {pageNumber} от {totalPages}</span>
+    <div className="td-document-page-buttons">
+      {buttons.map(({ label, Icon, destination, atLimit }) => <button key={label} type="button" className="tp-icon-btn"
+        aria-label={label} title={label} disabled={disabled || atLimit} onClick={() => onNavigate(destination)}>
+        <Icon size={20} aria-hidden="true" />
+      </button>)}
+    </div>
+  </nav>;
+}
 
 function DocumentListSkeleton() {
   return <div className="td-document-grid" role="status" aria-label="Зареждане" aria-busy="true">
@@ -103,39 +124,39 @@ function DocumentList({ clubId, coach, endpoint, drawingEndpoint, listHref, back
   const dialogs = useBrowserDialogs();
   const [page, setPage] = useState<Page>();
   const [filters, setFilters] = useState(initialFilters);
-  const [facets, setFacets] = useState<DocumentFacets>();
-  const [cursor, setCursor] = useState<string | null>(null);
+  const [listInfo, setListInfo] = useState<{ facets: DocumentFacets; documentCount?: number }>();
+  const [pageNumber, setPageNumber] = useState(1);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
   const choose = Boolean(target);
   const [linking, setLinking] = useState(false);
   const [deleting, setDeleting] = useState<string>();
   const [chosen, setChosen] = useState<DocumentSummary>();
+  const results = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const abort = new AbortController();
-    const query = new URLSearchParams(filters);
-    if (cursor) query.set("cursor", cursor);
+    const query = new URLSearchParams({ ...filters, page: String(pageNumber) });
     void documentRequest<Page>(`${endpoint}?${query}`, "План-конспектите не могат да се заредят.", { signal: abort.signal }, coach)
       .then(result => {
         if (abort.signal.aborted) return;
         setPage(result);
-        if (result.facets) setFacets(result.facets);
+        if (result.facets) setListInfo({ facets: result.facets, documentCount: result.documentCount });
       })
       .catch((failure: Error) => { if (!abort.signal.aborted) setError(failure.message); });
     return () => abort.abort();
-  }, [endpoint, cursor, attempt, coach, filters]);
+  }, [endpoint, pageNumber, attempt, coach, filters]);
 
-  function navigate(next: string | null) {
+  function navigate(next: number) {
     setPage(undefined);
     setError("");
-    setCursor(next);
+    setPageNumber(next);
     setAttempt((value) => value + 1);
   }
 
   function changeFilter(field: keyof typeof filters, value: string) {
     setFilters({ ...filters, [field]: value });
-    navigate(null);
+    navigate(1);
   }
 
   async function linkDocument(id: string) {
@@ -164,7 +185,7 @@ function DocumentList({ clubId, coach, endpoint, drawingEndpoint, listHref, back
       await documentRequest(`${endpoint}/${item.id}?revision=${item.revision}`, "План-конспектът не може да се изтрие.", {
         method: "DELETE",
       }, coach);
-      navigate(null);
+      navigate(1);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "План-конспектът не може да се изтрие.");
     } finally {
@@ -188,12 +209,12 @@ function DocumentList({ clubId, coach, endpoint, drawingEndpoint, listHref, back
       </div>
       <Link className="tp-primary-btn" href={choose ? listHref.replace("document=choose", "document=new") : `${listHref}&document=new`}><Plus size={16} aria-hidden="true" /> {choose ? "Създай нов план-конспект" : "Нов план-конспект"}</Link>
     </header>
-    {!choose && <SectionNav location={location} current="documents" />}
+    {!choose && <SectionNav location={location} current="documents" documentCount={listInfo?.documentCount} />}
     <SubscriptionNotice clubId={clubId} />
     {choose && <h2>{replace ? "Избери друг план-конспект" : "Избери съществуващ план-конспект"}</h2>}
     <div className="td-document-filters" role="group" aria-label="Филтри за план-конспекти">
       {(Object.keys(facetLabels) as DocumentFacet[]).map(field => {
-        const options = facets?.[field] ?? [];
+        const options = listInfo?.facets[field] ?? [];
         const selected = filters[field];
         const id = `td-filter-${field}`;
         return <div className="tp-field" key={field}>
@@ -213,33 +234,37 @@ function DocumentList({ clubId, coach, endpoint, drawingEndpoint, listHref, back
         </select>
       </div>
     </div>
-    {error && <div role="alert" className="td-feedback">
-      {error} <button type="button" className="tp-secondary-btn" onClick={() => navigate(null)}>Обнови списъка</button>
-    </div>}
-    {!page && !error && <DocumentListSkeleton />}
-    {page?.documents.length === 0 && <div className="tp-empty">{filters.period || filters.gameMoment || filters.microcycle || filters.group
-      ? "Няма план-конспекти по избраните филтри." : "Няма запазени план-конспекти на тази страница."}</div>}
-    {!!page?.documents.length && <ul className="td-document-grid">
-      {page.documents.map((item) => {
-        const card = <DocumentCardContent item={item} />;
-        return <li key={item.id} className="td-document-card">
-          {choose
-              ? <button type="button" className="td-document-open" disabled={linking} aria-label={`Преглед на ${item.title}`} onClick={() => { setError(""); setChosen(item); }}>{card}</button>
-              : <Link className="td-document-open" href={`${listHref}&document=${item.id}`}>{card}</Link>}
-          <div className="td-document-footer">
-            <time dateTime={item.updatedAt}><RefreshCw size={14} aria-hidden="true" />Обновен {formatUpdated(item.updatedAt)}</time>
-            {!choose && !item.readOnly && <button className="tp-danger-btn" type="button" disabled={!!deleting}
-              aria-label={deleting === item.id ? undefined : `Изтрий ${item.title}`} onClick={() => void remove(item)}>
-              <Trash2 size={16} aria-hidden="true" />{deleting === item.id ? "Изтриване…" : "Изтрий"}
-            </button>}
-          </div>
-        </li>;
-      })}
-    </ul>}
-    {(cursor || page?.nextCursor) && <div className="td-actions">
-      {cursor && <button type="button" className="tp-secondary-btn" disabled={!!deleting} onClick={() => navigate(null)}>Първа страница</button>}
-      {page?.nextCursor && <button type="button" className="tp-secondary-btn" disabled={!!deleting} onClick={() => navigate(page.nextCursor)}>Следваща страница</button>}
-    </div>}
+    <div ref={results} role="region" aria-label="Списък с план-конспекти" tabIndex={-1}>
+      {error && <div role="alert" className="td-feedback">
+        {error} <button type="button" className="tp-secondary-btn" onClick={() => navigate(pageNumber)}>Обнови списъка</button>
+      </div>}
+      {!page && !error && <DocumentListSkeleton />}
+      {page?.documents.length === 0 && <div className="tp-empty">{filters.period || filters.gameMoment || filters.microcycle || filters.group
+        ? "Няма план-конспекти по избраните филтри." : "Няма запазени план-конспекти на тази страница."}</div>}
+      {!!page?.documents.length && <ul className="td-document-grid">
+        {page.documents.map((item) => {
+          const card = <DocumentCardContent item={item} />;
+          return <li key={item.id} className="td-document-card">
+            {choose
+                ? <button type="button" className="td-document-open" disabled={linking} aria-label={`Преглед на ${item.title}`} onClick={() => { setError(""); setChosen(item); }}>{card}</button>
+                : <Link className="td-document-open" href={`${listHref}&document=${item.id}`}>{card}</Link>}
+            <div className="td-document-footer">
+              <time dateTime={item.updatedAt}><RefreshCw size={14} aria-hidden="true" />Обновен {formatUpdated(item.updatedAt)}</time>
+              {!choose && !item.readOnly && <button className="tp-danger-btn" type="button" disabled={!!deleting}
+                aria-label={deleting === item.id ? undefined : `Изтрий ${item.title}`} onClick={() => void remove(item)}>
+                <Trash2 size={16} aria-hidden="true" />{deleting === item.id ? "Изтриване…" : "Изтрий"}
+              </button>}
+            </div>
+          </li>;
+        })}
+      </ul>}
+    </div>
+    {page && page.pagination.totalPages > 1 && <DocumentPaginationControls {...page.pagination} disabled={!!deleting}
+      onNavigate={(next) => {
+        results.current?.focus({ preventScroll: true });
+        results.current?.scrollIntoView({ block: "start" });
+        navigate(next);
+      }} />}
   </>;
 }
 

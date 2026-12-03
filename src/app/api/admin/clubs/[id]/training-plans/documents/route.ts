@@ -8,7 +8,7 @@ import { listFilteredDocuments, readDocumentListFilters } from "@/lib/exercise/d
 import { documentDetail, snapshotDocument } from "@/lib/exercise/documentStorage";
 
 import { canLinkTraining, linkTrainingDocument, replacedDocument, sessionOrigin, sessionTarget } from "@/lib/exercise/trainingSession";
-import { canReadAllClubDocuments, coachAuthor, documentOwnerFilter, trainingReference } from "@/lib/exercise/trainingSessionAccess";
+import { canReadAllClubDocuments, coachAuthor, COACH_GROUP_OWNER_PREFIX, documentOwnerFilter, trainingReference } from "@/lib/exercise/trainingSessionAccess";
 import { documentUsageSummary, usageOf, withoutTrainingNumbers } from "@/lib/exercise/trainingUsage";
 
 /** The training already has another plan. When the plan is the coach's own, the editor offers to replace it. */
@@ -21,19 +21,27 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const session = await authorizeTraining(request, clubId);
   if (session instanceof NextResponse) return session;
 
-  const cursor = request.nextUrl.searchParams.get("cursor");
+  const query = request.nextUrl.searchParams;
+  const cursor = query.get("cursor");
+  const requestedPage = query.get("page");
+  const pageNumber = requestedPage === null ? undefined : Number(requestedPage);
+  const filterRequested = query.has("sort");
+  const filters = filterRequested ? readDocumentListFilters(query) : null;
+  if (filterRequested && !filters) return NextResponse.json({ error: "Невалидни филтри." }, { status: 400 });
+  if (requestedPage !== null && (!filters || query.has("cursor") || !/^[1-9]\d*$/.test(requestedPage) || !Number.isSafeInteger(pageNumber)))
+    return NextResponse.json({ error: "Невалидна страница." }, { status: 400 });
+
   const coach = request.headers.get("x-coach-group");
   const readAll = canReadAllClubDocuments(session, coach);
-  const owner = readAll ? undefined : await documentOwnerFilter(clubId, session.sub, coach);
+  const owner = readAll
+    ? { not: { contains: COACH_GROUP_OWNER_PREFIX } }
+    : await documentOwnerFilter(clubId, session.sub, coach);
   const where = { clubId, ownerId: owner };
-  const filterRequested = request.nextUrl.searchParams.has("sort");
-  const filters = filterRequested ? readDocumentListFilters(request.nextUrl.searchParams) : null;
-  if (filterRequested && !filters) return NextResponse.json({ error: "Невалидни филтри." }, { status: 400 });
   if (cursor && (!UUID_RE.test(cursor) || !await prisma.trainingPlanDocument.findFirst({
     where: { ...where, id: cursor }, select: { id: true },
   }))) return NextResponse.json({ error: "Невалидна страница." }, { status: 400 });
 
-  const filtered = filters ? await listFilteredDocuments(clubId, owner, filters, cursor) : undefined;
+  const filtered = filters ? await listFilteredDocuments(clubId, owner, filters, cursor, pageNumber) : undefined;
   const rows = filtered?.rows ?? await prisma.trainingPlanDocument.findMany({
     where,
     orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
@@ -41,7 +49,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     take: 26,
     select: { id: true, title: true, updatedAt: true, revision: true, content: true, ownerId: true },
   });
-  const page = rows.slice(0, 25);
+  const page = filtered?.pagination ? rows : rows.slice(0, 25);
   const { usages, totals } = await documentUsageSummary(prisma, clubId, page.map(row => row.id));
   const documents = page.map(({ content, ownerId, ...row }) => ({
     ...row,
@@ -50,7 +58,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     usageCount: totals.get(row.id) ?? 0,
     ...(readAll && ownerId !== session.sub && { readOnly: true }),
   }));
-  return NextResponse.json({ documents, facets: filtered?.facets, nextCursor: rows.length > 25 ? documents[24].id : null },
+  return NextResponse.json({
+    documents, facets: filtered?.facets,
+    ...(filtered?.pagination
+      ? { pagination: filtered.pagination, documentCount: filtered.documentCount }
+      : { nextCursor: rows.length > 25 ? documents[24].id : null }),
+  },
     { headers: { "Cache-Control": "private, no-store" } });
 }
 

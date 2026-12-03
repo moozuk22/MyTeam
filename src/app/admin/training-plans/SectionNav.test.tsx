@@ -27,6 +27,13 @@ it("lets the page stop the navigation to another page", () => {
   expect(onNavigate).toHaveBeenCalledWith(event, `/admin/training-plans/documents?${location}`);
 });
 
+it.each([0, 43])("shows a count of %i on the documents link", (documentCount) => {
+  const items = links(SectionNav({ location, current: "documents", documentCount }));
+  expect(items.map((item) => links(item)[1]?.props.children)).toEqual([
+    ["Микроцикъл", ""], ["Упражнения", ""], ["План-конспекти", ` (${documentCount})`],
+  ]);
+});
+
 it.each(["microcycles", "drawings"] as const)("hides the documents link on %s when disabled", (current) => {
   const items = links(SectionNav({ location: "clubId=club", current, showDocuments: false }));
   expect(items.map((item) => item.props.href)).toEqual([
