@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   drawings: vi.fn(),
   find: vi.fn(),
   list: vi.fn(),
+  queryRaw: vi.fn(),
   image: vi.fn(),
   create: vi.fn(),
   update: vi.fn(),
@@ -30,6 +31,7 @@ vi.mock("@/lib/exercise/trainingUsage", async (original) => ({
 }));
 vi.mock("@/lib/db", () => ({
   prisma: {
+    $queryRaw: mocks.queryRaw,
     $transaction: mocks.transaction,
     club: { findUnique: mocks.club },
     trainingPlan: { findMany: mocks.drawings },
@@ -81,6 +83,30 @@ beforeEach(() => {
 });
 
 describe("training plan documents", () => {
+  it("returns numbered pagination for the filtered document list", async () => {
+    mocks.queryRaw
+      .mockResolvedValueOnce([{ id: documentId, ownerId, title: "План", content: blankDocument(), revision: 1,
+        updatedAt: new Date(0), pageNumber: 1, totalPages: 2 }])
+      .mockResolvedValueOnce([{ documentCount: 29, options: [] }]);
+    const response = await list(request("GET", undefined, "?sort=date&page=1"), collection);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      documents: [{ id: documentId }],
+      pagination: { pageNumber: 1, totalPages: 2 },
+      documentCount: 29,
+      facets: { period: [], gameMoment: [], microcycle: [], group: [] },
+    });
+    expect(mocks.list).not.toHaveBeenCalled();
+  });
+
+  it.each(["?sort=date&page=0", "?sort=date&page=1.5", "?sort=date&page=9007199254740992", "?sort=date&page=1&cursor=" + documentId, "?page=1"])(
+    "rejects an invalid numbered page request (%s)",
+    async query => {
+      expect((await list(request("GET", undefined, query), collection)).status).toBe(400);
+      expect(mocks.queryRaw).not.toHaveBeenCalled();
+    },
+  );
+
   it.each([`/${documentId}`, `/%32${documentId.slice(1)}`, `/${documentId}/`])("blocks an unpaid document update at %s before reads or writes", async path => {
     vi.mocked(trainingPlanCapabilities).mockResolvedValue({ enabled: false, canSave: false, canPrint: false });
     const content = blankDocument();
@@ -104,16 +130,19 @@ describe("training plan documents", () => {
     expect(vi.mocked(trainingPlanCapabilities)).toHaveBeenCalledWith(clubId, [role]);
   });
 
-  it("lets an admin read other authors' documents in the selected club", async () => {
+  it("excludes coach-group plans from the admin's club list", async () => {
     const otherOwner = "coach-group:55555555-5555-4555-8555-555555555555";
     const document = { id: documentId, ownerId: otherOwner, title: "План", content: blankDocument(), revision: 1, updatedAt: new Date(0) };
     mocks.session.mockResolvedValue({ sub: ownerId, roles: ["admin"] });
-    mocks.list.mockResolvedValue([document]);
-    mocks.find.mockResolvedValue(document);
+    mocks.list.mockResolvedValue([{ ...document, ownerId: "another-user" }]);
+    mocks.find.mockResolvedValueOnce(null).mockResolvedValueOnce(document);
     const listed = await (await list(request("GET"), collection)).json();
-    expect(mocks.list).toHaveBeenCalledWith(expect.objectContaining({ where: { clubId }, take: 26 }));
+    const listScope = { clubId, ownerId: { not: { contains: "coach-group:" } } };
+    expect(mocks.list).toHaveBeenCalledWith(expect.objectContaining({ where: listScope, take: 26 }));
     expect(listed.documents[0]).toMatchObject({ id: documentId, readOnly: true });
     expect(listed.documents[0]).not.toHaveProperty("ownerId");
+    expect((await list(request("GET", undefined, `?cursor=${documentId}`), collection)).status).toBe(400);
+    expect(mocks.find).toHaveBeenCalledWith(expect.objectContaining({ where: { ...listScope, id: documentId } }));
     const opened = await (await GET(request("GET"), detail)).json();
     expect(mocks.find).toHaveBeenCalledWith(expect.objectContaining({ where: { clubId, id: documentId } }));
     expect(opened.document).toMatchObject({ id: documentId, readOnly: true });

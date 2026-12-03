@@ -69,6 +69,25 @@ body:has(.td-save-choice[open]) {
   padding: 0;
   list-style: none;
 }
+
+.td-document-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.td-document-page-number {
+  color: var(--plan-muted);
+  font-size: 0.875rem;
+}
+
+.td-document-page-buttons {
+  display: flex;
+  gap: 6px;
+}
+
 .td-document-card {
   display: flex;
   flex-direction: column;

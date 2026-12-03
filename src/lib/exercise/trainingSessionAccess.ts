@@ -4,7 +4,8 @@ import { TrainingImageError, type TrainingImageTx } from "./imageStorage";
 import { parseCycle } from "./microcycle";
 import type { SessionTarget, TrainingReference } from "./trainingSession";
 
-export const coachAuthor = (coachGroupId: string) => `coach-group:${coachGroupId.toLowerCase()}`;
+export const COACH_GROUP_OWNER_PREFIX = "coach-group:";
+export const coachAuthor = (coachGroupId: string) => `${COACH_GROUP_OWNER_PREFIX}${coachGroupId.toLowerCase()}`;
 
 /**
  * The author of the plans that a user can see and change. All coaches sign in with one shared account,

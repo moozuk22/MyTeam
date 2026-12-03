@@ -16,10 +16,11 @@ export function trainingSectionHref(section: TrainingSection, location: string) 
 }
 
 /** Links the main pages of the training plans. `onNavigate` can stop the navigation, for example when there are unsaved changes. */
-export default function SectionNav({ location, current, showDocuments = true, onNavigate }: {
+export default function SectionNav({ location, current, showDocuments = true, documentCount, onNavigate }: {
   location: string;
   current: TrainingSection;
   showDocuments?: boolean;
+  documentCount?: number;
   onNavigate?: (event: { preventDefault: () => void }, href: string) => void;
 }) {
   return <nav className="tp-section-nav" aria-label="Тренировъчен план">
@@ -28,7 +29,8 @@ export default function SectionNav({ location, current, showDocuments = true, on
       const href = trainingSectionHref(key, location);
       return <Link key={key} href={href} aria-current={key === current ? "page" : undefined}
         onNavigate={onNavigate && key !== current ? (event) => onNavigate(event, href) : undefined}>
-        <Icon size={18} aria-hidden="true" /><span>{label}</span>
+        <Icon size={18} aria-hidden="true" />
+        <span>{label}{key === "documents" && documentCount !== undefined ? ` (${documentCount})` : ""}</span>
       </Link>;
     })}
   </nav>;
