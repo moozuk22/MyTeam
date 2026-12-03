@@ -38,6 +38,10 @@ TypeScript, Prisma, and PostgreSQL.
   operations. `PushNotificationsPanel.tsx` renders status and controls;
   `IPhonePushGuide.tsx` renders installation instructions. Browser helpers and
   diagnostic reporting live under `src/lib/push/`.
+- The member card records an active push subscription for the player in browser
+  storage. When a member opens the card again, MyTeam can save a replacement
+  subscription if notification permission is still granted. Recovery requires
+  browser storage and Web Locks. If a check fails, the member can retry it.
 
 Page stylesheets remain at their original locations to preserve the CSS cascade.
 
