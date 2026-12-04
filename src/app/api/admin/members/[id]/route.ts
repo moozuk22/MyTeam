@@ -481,6 +481,11 @@ export async function PATCH(
       // Deleting cascades to match attendance, registrations, discounts and payments, and unlinks
       // training rows (SET NULL), so only players without history may go.
       const deleted = await withPrismaPoolRetry(() => prisma.$transaction(async (tx) => {
+        // A coach can save a decision on an existing roster row without touching the player row.
+        // Lock these rows too: a save that runs first is then visible to the check below, and a
+        // save that runs later waits for the delete. New rows already wait for the player lock (FK).
+        await tx.$queryRaw`SELECT id FROM training_session_players WHERE player_id = ${id}::uuid ORDER BY id FOR UPDATE`;
+        await tx.$queryRaw`SELECT match_id FROM club_match_players WHERE player_id = ${id}::uuid ORDER BY match_id FOR UPDATE`;
         await tx.$queryRaw`SELECT id FROM players WHERE id = ${id}::uuid FOR UPDATE`;
         if (await playerHasHistory(tx, id)) return false;
         await tx.card.deleteMany({ where: { playerId: id } });
