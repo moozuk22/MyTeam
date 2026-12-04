@@ -68,3 +68,8 @@ it("shows the whole pitch for a field without sections and skips sessions withou
   expect(html).toContain("member-training-field-pitch--football");
   expect(html).toContain('class="member-training-field-piece member-training-field-piece--selected"><span>Цял терен</span>');
 });
+
+it("renders only the chosen session while retaining the whole day for attendance targeting", () => {
+ const html=renderToStaticMarkup(<MemberTrainingSessions sessions={[{id:'one',groupName:'Първа група'},{scopeKey:'custom_group:second',groupName:'Втора група'}]} visibleSessionIndex={1} cardCode="CARD" onUpdated={async()=>{}} />);
+ expect(html).toContain('Втора група');expect(html).not.toContain('Първа група');
+});

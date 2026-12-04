@@ -1,9 +1,11 @@
 "use client";
+import eventStyles from "@/app/admin/members/_components/Schedule2.module.css";
+import tabStyles from "./MemberScheduleTabs.module.css";
 import CompetitionRegistrationControl from "@/components/CompetitionRegistrationControl";
 import MemberMatchExtraDetails from "@/components/MemberMatchExtraDetails";
 
 import { X as XIcon } from "lucide-react";
-import { matchEventTypeLabel } from "@/lib/matchEventType";
+import { isMatchEventType, matchEventTypeLabel } from "@/lib/matchEventType";
 import MatchAttendanceControl from "@/components/MatchAttendanceControl";
 
 export interface MemberMatchDetails {
@@ -51,15 +53,17 @@ export default function MemberMatchDetailsModal({ match, matches, cardCode, onSe
         <div className="pm-header">
           <h2 className="pm-title">{matchEventTypeLabel(match.eventType)}</h2>
         </div>
-        {matches.length > 1 && <nav className="member-match-day-selector" aria-label="Събития за деня">
+        {matches.length > 1 && <nav className={tabStyles.tabs} aria-label="Събития за деня">
           {matches.map((item) => <button
             key={item.id}
             type="button"
-            className={`member-day-tab member-day-tab--match${item.id === match.id ? " member-day-tab--active" : ""}`}
+            className={`${tabStyles.tab} ${eventStyles.eventTab}`}
+            data-event-type={isMatchEventType(item.eventType) ? item.eventType : "match"}
+            data-match-venue={(!item.eventType || item.eventType === "match") ? (item.isHome ? "home" : "away") : undefined}
             aria-pressed={item.id === match.id}
             aria-label={`${matchEventTypeLabel(item.eventType)} · ${item.matchTime} · ${item.opponent || "Без съперник"}`}
             onClick={() => onSelect(item)}
-          >{matchEventTypeLabel(item.eventType)} · {item.matchTime} · {item.opponent || "Без съперник"}</button>)}
+          ><span className={tabStyles.type}>{matchEventTypeLabel(item.eventType)}</span><strong>{item.matchTime}</strong><span className={tabStyles.label}>{item.opponent || "Без съперник"}</span></button>)}
         </nav>}
         <p className="match-details-date">
           {new Date(`${match.matchDate}T12:00:00.000Z`).toLocaleDateString("bg-BG", {
