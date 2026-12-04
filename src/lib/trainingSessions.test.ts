@@ -32,3 +32,19 @@ describe("legacy training attendance defaults", () => {
     expect(tx.trainingSessionPlayer.deleteMany).toHaveBeenCalledWith({ where: { trainingSessionId: "session", playerId: { notIn: ["existing", "new"] }, creditChargedAt: null, attendanceRecorded: false, reasonCode: null, reasonText: null } });
   });
 });
+
+
+it("does not seed paused athletes into training rosters, and includes the next active month", async () => {
+  const tx = {
+    $queryRaw: vi.fn(),
+    club: { findUniqueOrThrow: vi.fn().mockResolvedValue({ paymentWorkflow: "calendar_month" }) },
+    trainingSession: { findMany: vi.fn().mockResolvedValue([]), updateMany: vi.fn(), deleteMany: vi.fn(), upsert: vi.fn().mockResolvedValue({ id: "session" }) },
+    trainingSessionPlayer: { findMany: vi.fn().mockResolvedValue([]), deleteMany: vi.fn(), createMany: vi.fn(), updateMany: vi.fn() },
+    trainingOptOut: { findMany: vi.fn().mockResolvedValue([]), createMany: vi.fn() },
+    player: { findMany: vi.fn().mockResolvedValue([{ id: "paused", fullName: "Athlete", teamGroup: null, paymentWaivers: [{ waivedFor: new Date("2026-12-01") }] }]) },
+  };
+  await syncFutureTrainingSessions({ tx, clubId: "club", scope: { type: "club" }, trainingDates: ["2026-12-15", "2027-01-15"], trainingDateTimes: {}, trainingDurationMinutes: 60, trainingFieldId: null, trainingFieldPieceIds: [], todayIso: "2026-12-01" });
+  expect(tx.trainingSessionPlayer.createMany).toHaveBeenCalledTimes(1);
+  expect(tx.trainingSessionPlayer.createMany.mock.calls[0][0].data[0].playerId).toBe("paused");
+  expect(tx.player.findMany.mock.calls[0][0].select).toHaveProperty("paymentWaivers");
+});

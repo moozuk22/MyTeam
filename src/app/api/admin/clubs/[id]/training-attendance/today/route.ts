@@ -103,6 +103,10 @@ export async function GET(
         where: {
           clubId: id,
           isActive: true,
+          OR: [
+            { paymentWaivers: { none: { waivedFor: new Date(`${todayIso.slice(0, 7)}-01T00:00:00.000Z`) } } },
+            { trainingSessionRows: { some: { trainingSession: { clubId: id, trainingDate: todayAsDate }, OR: [{ attendanceRecorded: true }, { creditChargedAt: { not: null } }] } } },
+          ],
         },
         select: {
           id: true,
@@ -126,6 +130,7 @@ export async function GET(
     }
 
     const playerIds = players.map((player) => player.id);
+    const eligiblePlayerIds = new Set(playerIds);
     const optOuts = playerIds.length
       ? await prisma.trainingOptOut.findMany({
           where: {
@@ -172,7 +177,7 @@ export async function GET(
           }),
         )
         .map((group) => {
-          const playerIds = Array.from(new Set(group.players.map((item) => item.playerId)));
+          const playerIds = Array.from(new Set(group.players.map((item) => item.playerId))).filter((id) => eligiblePlayerIds.has(id));
           const total = playerIds.length;
           const optedOut = playerIds.filter((playerId) => optedOutPlayerIds.has(playerId)).length;
           return {

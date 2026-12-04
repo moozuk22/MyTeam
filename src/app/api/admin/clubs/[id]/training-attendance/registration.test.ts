@@ -48,3 +48,41 @@ it("includes a newly registered coach-group member in an existing future session
   expect(data.players.map((p: { id: string }) => p.id)).toContain("new-player");
   expect(mocks.enroll).toHaveBeenCalledWith(expect.objectContaining({ data: [expect.objectContaining({ trainingSessionId: "future-session", playerId: "new-player" })] }));
 });
+
+
+it.each([false, true])("hides paused default roster rows and keeps recorded attendance; recorded=%s", async (recorded) => {
+  const paymentWaivers = [{ waivedFor: new Date("2026-10-01") }];
+  mocks.players.mockResolvedValue([{ id: "paused", fullName: "Paused", teamGroup: 2012, paymentWaivers }]);
+  mocks.sessions.mockResolvedValue([{
+    id: "session", scopeId: coachId, scopeKey: `coach_group:${coachId}`, trainingDate: new Date("2026-10-21"),
+    trainingTime: "17:00", trainingDurationMinutes: 60, trainingFieldId: null, trainingFieldPieceIds: [], status: "scheduled",
+    rosterLockedAt: new Date("2026-10-20"),
+    players: [{ playerId: "paused", playerName: "Paused", present: true, attendanceRecorded: recorded, player: { cards: [], paymentWaivers } }],
+  }]);
+  const response = await GET(new NextRequest(
+    `http://localhost/api/admin/clubs/club-1/training-attendance?coachGroupId=${coachId}&month=2026-10&date=2026-10-21`,
+    { headers: { cookie: "admin_session=test" } },
+  ), { params: Promise.resolve({ id: "club-1" }) });
+  expect(response.status).toBe(200);
+  const data = await response.json();
+  expect(data.players).toHaveLength(recorded ? 1 : 0);
+  expect(data.stats.total).toBe(recorded ? 1 : 0);
+  expect(mocks.enroll).not.toHaveBeenCalled();
+  expect(mocks.players.mock.calls[0][0].select).toHaveProperty("paymentWaivers");
+});
+
+
+it("does not repair a paused member into an existing future roster", async () => {
+  mocks.players.mockResolvedValue([{ id: "paused", fullName: "Paused", teamGroup: 2012, paymentWaivers: [{ waivedFor: new Date("2026-10-01") }] }]);
+  mocks.sessions.mockResolvedValue([{
+    id: "session", scopeId: coachId, scopeKey: `coach_group:${coachId}`, trainingDate: new Date("2026-10-21"),
+    trainingTime: "17:00", trainingDurationMinutes: 60, trainingFieldId: null, trainingFieldPieceIds: [], status: "scheduled", players: [],
+  }]);
+  const response = await GET(new NextRequest(
+    `http://localhost/api/admin/clubs/club-1/training-attendance?coachGroupId=${coachId}&month=2026-10&date=2026-10-21`,
+    { headers: { cookie: "admin_session=test" } },
+  ), { params: Promise.resolve({ id: "club-1" }) });
+  expect(response.status).toBe(200);
+  expect((await response.json()).stats.total).toBe(0);
+  expect(mocks.enroll).not.toHaveBeenCalled();
+});

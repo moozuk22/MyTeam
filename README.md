@@ -86,3 +86,13 @@ Competition signup announcements, promotion, demotion, team-change removal and e
 Бутонът „По треньори и групи“ отваря отделен изглед на задълженията: само един треньор може да е разгънат, а няколко негови персонализирани групи могат да останат отворени. Състезателите без треньор или група са в отделни секции; състезател с няколко назначения се показва във всяка съответна секция.
 
 В профила на състезателя събитията за един ден имат отделни раздели с вид, час и име. Разделите използват цветовете от треньорския график; тренировките и събитията се отварят поотделно.
+
+
+Paused months (`PaymentWaiver`) exclude athletes from automatic training roster
+creation, inferred attendance, and attendance totals for sessions in those months.
+Existing default roster rows are filtered when attendance is read, so adding a pause
+also applies to already scheduled trainings. Explicitly recorded attendance and
+charged check-ins remain intact. Removing a pause restores eligibility without
+changing group membership or deleting attendance history.
+
+При пауза записванията за предстоящи състезания през избраните месеци се отменят и първият чакащ състезател заема освободеното място. Премахването на пауза позволява ново записване, без автоматично възстановяване на старото място в опашката.

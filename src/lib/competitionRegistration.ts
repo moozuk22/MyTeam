@@ -49,6 +49,31 @@ export async function reconcileCompetition(tx: Pick<typeof prisma, "clubMatchReg
   return notices;
 }
 
+// Run inside the pause transaction; notifications are delivered only after commit.
+export async function reconcilePausedCompetitions(
+  tx: Pick<typeof prisma, "$queryRaw" | "clubMatch" | "clubMatchRegistration" | "player" | "clubMatchPlayer">,
+  clubId: string, playerId: string, months: Date[],
+) {
+  const matches = await tx.clubMatch.findMany({
+    where: { clubId, eventType: "competition", maxSpots: { not: null },
+      matchDate: { gte: getTodayIsoDateInTimeZone("Europe/Sofia") },
+      OR: months.map((month) => ({ matchDate: { startsWith: month.toISOString().slice(0, 7) + "-" } })),
+      registrations: { some: { playerId } },
+    }, orderBy: { id: "asc" },
+  });
+  const updates: Array<{ match: Match; notices: CompetitionNotice[] }> = [];
+  for (const candidate of matches) {
+    await tx.$queryRaw`SELECT id FROM club_matches WHERE id = ${candidate.id}::uuid FOR UPDATE`;
+    const match = await tx.clubMatch.findFirst({ where: { id: candidate.id, clubId,
+      eventType: "competition", maxSpots: { not: null },
+      matchDate: { gte: getTodayIsoDateInTimeZone("Europe/Sofia") },
+      OR: months.map((month) => ({ matchDate: { startsWith: month.toISOString().slice(0, 7) + "-" } })),
+    } });
+    if (match) updates.push({ match, notices: await reconcileCompetition(tx, match, match.maxSpots) });
+  }
+  return updates;
+}
+
 export async function notifyCompetitionMembers(match: Match, notices: CompetitionNotice[], announce = false, cancelled = false) {
   try { await deliverCompetitionNotifications(match, notices, announce, cancelled); }
   catch (error) { console.error("Competition notification delivery failed", error); }
@@ -62,7 +87,7 @@ async function deliverCompetitionNotifications(match: Match, notices: Competitio
       for (const card of player.cards) publishMemberUpdated(card.cardCode, "training-updated");
       const type: NotificationTemplateType | undefined = noticeTypes.get(player.id) ?? (cancelled ? "competition_cancelled" : announce ? "competition_registration_open" : undefined);
       if (!type) return;
-      const body = type === "competition_cancelled" ? `Състезанието на ${date} е отменено.` : type === "competition_promoted" ? `Освободи се място и вече сте записани за състезанието на ${date}.` : type === "competition_waitlisted" ? `Вие сте в чакащия списък за състезанието на ${date}.` : type === "competition_registration_removed" ? `Записването Ви за състезанието на ${date} е отменено поради промяна на отбора.` : `Състезанието на ${date} е с ограничен брой места (${match.maxSpots}). Запишете се навреме!`;
+      const body = type === "competition_cancelled" ? `Състезанието на ${date} е отменено.` : type === "competition_promoted" ? `Освободи се място и вече сте записани за състезанието на ${date}.` : type === "competition_waitlisted" ? `Вие сте в чакащия списък за състезанието на ${date}.` : type === "competition_registration_removed" ? `Записването Ви за състезанието на ${date} е отменено поради пауза или промяна на отбора.` : `Състезанието на ${date} е с ограничен брой места (${match.maxSpots}). Запишете се навреме!`;
       try { await sendPushToMember(player.id, { title: "Записване за състезание", body, url: player.cards[0] ? `/member/${encodeURIComponent(player.cards[0].cardCode)}` : "/", tag: `competition-${match.id}`, data: { type, matchId: match.id } }, type); }
       catch (error) { console.error("Competition notification failed", error); }
     }));
@@ -72,6 +97,8 @@ async function deliverCompetitionNotifications(match: Match, notices: Competitio
 
 export async function changeCompetitionRegistration(input: { clubId: string; matchId: string; playerId: string; register: boolean }) {
   const result = await prisma.$transaction(async (tx) => {
+    // Match the pause transaction's lock order so a concurrent signup cannot escape it.
+    await tx.$queryRaw`SELECT id FROM players WHERE id = ${input.playerId}::uuid FOR UPDATE`;
     await tx.$queryRaw`SELECT id FROM club_matches WHERE id = ${input.matchId}::uuid FOR UPDATE`;
     const match = await tx.clubMatch.findFirst({ where: { id: input.matchId, clubId: input.clubId, eventType: "competition", maxSpots: { not: null }, attendanceEnabled: true, matchDate: { gte: getTodayIsoDateInTimeZone("Europe/Sofia") } }, include: { customGroup: { select: { coachGroupId: true } } } });
     if (!match || match.maxSpots === null) return null;

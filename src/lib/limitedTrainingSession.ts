@@ -42,7 +42,7 @@ export async function setLimitedSessionAttendance(clubId: string, scopeKey: stri
       clubId, id: { in: allowedPlayerIds }, isActive: true,
       ...(customOccurrence && !session.rosterLockedAt ? { customTrainingGroups: { some: { groupId: session.scopeId! } } } : {}),
     },
-    select: { id: true, fullName: true, teamGroup: true, createdAt: true, attendanceStartedAt: true, attendanceMemberships: true },
+    select: { id: true, fullName: true, teamGroup: true, createdAt: true, attendanceStartedAt: true, attendanceMemberships: true, paymentWaivers: { select: { waivedFor: true } } },
   });
   const eligible = customOccurrence && !session.rosterLockedAt
     ? players.filter((player) => isEligibleForMembership(player, session.trainingDate.toISOString().slice(0, 10), session.trainingTime, scopeKey))

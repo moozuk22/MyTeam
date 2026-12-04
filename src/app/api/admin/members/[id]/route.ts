@@ -1,3 +1,4 @@
+import { reconcilePausedCompetitions, notifyCompetitionMembers } from "@/lib/competitionRegistration";
 import { hasTrustedOrigin } from "@/lib/requestOrigin";
 import { canAccessTrainingClub } from "@/lib/exercise/access";
 import { optionalPlayerUpdates, playerAgeForBirthDate, PlayerFieldError } from "@/lib/playerFields";
@@ -518,7 +519,8 @@ export async function PATCH(
 
       const createdBy = session.roles.includes("coach") ? "coach" : "admin";
 
-      await withPrismaPoolRetry(() => prisma.$transaction(async (tx) => {
+      const competitionUpdates = await withPrismaPoolRetry(() => prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM players WHERE id = ${id}::uuid FOR UPDATE`;
         if (modeRaw === "pause") {
           await tx.paymentWaiver.createMany({
             data: uniqueByIso.map((waivedFor) => ({
@@ -538,7 +540,13 @@ export async function PATCH(
           });
         }
 
+        return modeRaw === "pause"
+          ? reconcilePausedCompetitions(tx, playerExists.clubId, id, uniqueByIso)
+          : [];
       }));
+      for (const update of competitionUpdates) {
+        await notifyCompetitionMembers(update.match, update.notices);
+      }
 
       const [paymentWaivers, cards, player] = await withPrismaPoolRetry(() =>
         Promise.all([

@@ -23,14 +23,21 @@ export type AttendanceMembershipPeriod = {
 };
 
 export type AttendancePlayer = {
+  paymentWaivers?: Array<{ waivedFor: Date }>;
   createdAt?: Date;
   attendanceStartedAt?: Date | null;
   attendanceMemberships?: AttendanceMembershipPeriod[];
 };
 
+// Pauses apply to the session month, never to today's payment status.
+export function isTrainingPaused(player: AttendancePlayer, date: string) {
+  return player.paymentWaivers?.some(({ waivedFor }) => waivedFor.toISOString().slice(0, 7) === date.slice(0, 7)) ?? false;
+}
+
 export function isEligibleForMembership(player: AttendancePlayer, date: string, time: string | null | undefined, scopeKey: string, recorded = false) {
   // A deliberate attendance decision is stronger evidence than an inferred date.
   if (recorded) return true;
+  if (isTrainingPaused(player, date)) return false;
   if (!isEligibleForTraining(player.attendanceStartedAt ?? player.createdAt, date, time)) return false;
   if (!scopeKey.startsWith("coach_group:") && !scopeKey.startsWith("custom_group:")) return true;
   // undefined supports pre-history fixtures; an empty real relation means not enrolled.

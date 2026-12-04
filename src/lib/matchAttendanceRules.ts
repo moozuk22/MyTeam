@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 
-export type MatchScope = { clubId: string; customGroupId: string | null; teamGroups: number[] };
+export type MatchScope = { clubId: string; customGroupId: string | null; teamGroups: number[]; matchDate?: string };
 export type MatchAttendance = { present: boolean; reasonCode: string | null; reasonText: string | null };
 export const MATCH_ABSENCE_REASONS = { injury: "Контузия", sick: "Болен", other: "Друго" } as const;
 
@@ -8,6 +8,7 @@ export function matchPlayerWhere(match: MatchScope): Prisma.PlayerWhereInput {
   return {
     clubId: match.clubId,
     isActive: true,
+    ...(match.matchDate ? { paymentWaivers: { none: { waivedFor: new Date(`${match.matchDate.slice(0, 7)}-01T00:00:00Z`) } } } : {}),
     ...(match.customGroupId
       ? { customTrainingGroups: { some: { groupId: match.customGroupId } } }
       : match.teamGroups.length ? { teamGroup: { in: match.teamGroups } } : {}),

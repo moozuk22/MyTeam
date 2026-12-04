@@ -3,7 +3,7 @@ import { trainingRequiresCheckIn } from "@/lib/trainingAttendanceDefaults";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { isEligibleForMembership, isEligibleForTraining } from "@/lib/attendanceEligibility";
+import { isEligibleForMembership, isTrainingPaused, isEligibleForTraining } from "@/lib/attendanceEligibility";
 import { getTodayIsoDateInTimeZone, getWeekdayMondayFirst, isIsoDate, isoDateToUtcMidnight, normalizeTrainingDurationMinutes, normalizeTrainingTime, utcDateToIsoDate } from "@/lib/training";
 import { parseTrainingFieldSelection } from "@/lib/trainingFields";
 
@@ -71,8 +71,8 @@ export function coachTrainingsConflict(a: CoachTraining, b: CoachTraining): bool
 }
 
 export async function readCoachTrainings(clubId: string, groupId: string) {
-  const rows = await prisma.trainingSession.findMany({ where: { clubId, scopeType: "coachGroup", scopeId: groupId }, orderBy: [{ trainingDate: "asc" }, { trainingTime: "asc" }], include: { players: true } });
-  return rows.map((row) => ({ id: row.id, createdAt: row.createdAt.toISOString(), date: utcDateToIsoDate(row.trainingDate), trainingTime: row.trainingTime ?? "", trainingDurationMinutes: row.trainingDurationMinutes, trainingFieldId: row.trainingFieldId, trainingFieldPieceIds: row.trainingFieldPieceIds, recurrenceId: row.recurrenceId, recurrenceDate: row.recurrenceDate ? utcDateToIsoDate(row.recurrenceDate) : null, status: row.status, note: row.note ?? "", players: row.players }));
+  const rows = await prisma.trainingSession.findMany({ where: { clubId, scopeType: "coachGroup", scopeId: groupId }, orderBy: [{ trainingDate: "asc" }, { trainingTime: "asc" }], include: { players: { include: { player: { select: { paymentWaivers: { select: { waivedFor: true } } } } } } } });
+  return rows.map((row) => ({ id: row.id, createdAt: row.createdAt.toISOString(), date: utcDateToIsoDate(row.trainingDate), trainingTime: row.trainingTime ?? "", trainingDurationMinutes: row.trainingDurationMinutes, trainingFieldId: row.trainingFieldId, trainingFieldPieceIds: row.trainingFieldPieceIds, recurrenceId: row.recurrenceId, recurrenceDate: row.recurrenceDate ? utcDateToIsoDate(row.recurrenceDate) : null, status: row.status, note: row.note ?? "", players: row.players.filter((entry) => entry.attendanceRecorded || entry.creditChargedAt || !entry.player || !isTrainingPaused(entry.player, utcDateToIsoDate(row.trainingDate))).map((entry) => { const { player, ...attendance } = entry; void player; return attendance; }) }));
 }
 
 // Session IDs, rather than dates or start times, survive all edits.
@@ -86,7 +86,7 @@ export async function writeCoachTrainings(tx: Pick<typeof prisma, "$queryRaw" | 
   await tx.$queryRaw`SELECT id FROM training_sessions WHERE club_id = ${clubId}::uuid AND scope_key = ${scopeKey} ORDER BY id FOR UPDATE`;
   const existing = await tx.trainingSession.findMany({ where: { clubId, scopeKey }, include: { players: true } });
   const existingById = new Map(existing.map((s) => [s.id, s]));
-  const players = await tx.player.findMany({ where: { clubId, isActive: true, coachGroups: { some: { id: groupId } } }, select: { id: true, fullName: true, teamGroup: true, createdAt: true, attendanceStartedAt: true, attendanceMemberships: true } });
+  const players = await tx.player.findMany({ where: { clubId, isActive: true, coachGroups: { some: { id: groupId } } }, select: { id: true, fullName: true, teamGroup: true, createdAt: true, attendanceStartedAt: true, attendanceMemberships: true, paymentWaivers: { select: { waivedFor: true } } } });
   for (const item of trainings) {
     const previous = existingById.get(item.id);
     if (item.date < today || (previous && utcDateToIsoDate(previous.trainingDate) < today)) throw new Error("Past trainings cannot be edited");
