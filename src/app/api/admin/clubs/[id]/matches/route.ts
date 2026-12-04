@@ -1,3 +1,6 @@
+import { hasTrustedOrigin } from "@/lib/requestOrigin";
+import { denyTrainingWrite } from "@/lib/trainingWriteAccess";
+import { validCompetitionLimit, notifyCompetitionMembers } from "@/lib/competitionRegistration";
 import { isMatchCategory } from "@/lib/matchCategory";
 import { isMatchEventType } from "@/lib/matchEventType";
 import { matchPlayerWhere } from "@/lib/matchAttendanceRules";
@@ -47,6 +50,7 @@ export async function GET(
     },
     orderBy: [{ matchDate: "asc" }, { matchTime: "asc" }],
     select: {
+      maxSpots: true,
       id: true,
       customGroupId: true,
       description: true, category: true, eventType: true, opponent: true,
@@ -86,6 +90,9 @@ export async function POST(
   const eventType = body.eventType === undefined ? "match" : body.eventType;
   if (!isMatchEventType(eventType)) return NextResponse.json({ error: "Невалиден вид събитие." }, { status: 400 });
 
+  const maxSpots = body.maxSpots ?? null;
+  if (!validCompetitionLimit(maxSpots) || (maxSpots !== null && eventType !== "competition")) return NextResponse.json({ error: "Невалиден брой места (1–200)." }, { status: 400 });
+
   const opponent = String(body.opponent ?? "").trim();
   if (opponent.length > 200) return NextResponse.json({ error: "Съперник е твърде дълъг." }, { status: 400 });
 
@@ -109,15 +116,24 @@ export async function POST(
   const customGroupIdRaw = typeof body.customGroupId === "string" ? body.customGroupId.trim() : null;
   const customGroupId = customGroupIdRaw || null;
 
+  if (maxSpots !== null) {
+    if (customGroupId && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(customGroupId)) return NextResponse.json({ error: "Невалиден отбор." }, { status: 400 });
+    if (!session.roles.includes("admin") && session.defaultClubId && session.defaultClubId !== id) return NextResponse.json({ error: "Нямате достъп." }, { status: 403 });
+    if (!hasTrustedOrigin(request)) return NextResponse.json({ error: "Невалиден източник." }, { status: 403 });
+    const denied = await denyTrainingWrite(session, request, id, customGroupId ? { type: "customGroup", id: customGroupId } : { type: "clubWide" });
+    if (denied) return denied;
+    if (customGroupId && !await prisma.clubCustomTrainingGroup.findFirst({ where: { id: customGroupId, clubId: id }, select: { id: true } })) return NextResponse.json({ error: "Невалиден отбор." }, { status: 400 });
+  }
   const warnings = await getMatchOverlapWarnings({ clubId: id, matchDate, matchTime, durationMinutes, isHome });
   const matchConflictWarning = warnings.length ? warnings.join("\n") : null;
 
   const roster = await prisma.player.findMany({ where: matchPlayerWhere({ clubId: id, customGroupId, teamGroups }), select: { id: true } });
   const match = await prisma.clubMatch.create({
-    data: { description, category: body.category, clubId: id, customGroupId, eventType, opponent, location, matchDate, matchTime, durationMinutes, isHome, teamGroups, attendanceEnabled: true, players: { create: roster.map((player) => ({ playerId: player.id })) } },
-    select: { id: true, customGroupId: true, description: true, category: true, eventType: true, opponent: true, location: true, matchDate: true, matchTime: true, durationMinutes: true, isHome: true, teamGroups: true },
+    data: { maxSpots, description, category: body.category, clubId: id, customGroupId, eventType, opponent, location, matchDate, matchTime, durationMinutes, isHome, teamGroups, attendanceEnabled: true, players: { create: roster.map((player) => ({ playerId: player.id, present: maxSpots === null })) } },
+    select: { maxSpots: true, clubId: true, id: true, customGroupId: true, description: true, category: true, eventType: true, opponent: true, location: true, matchDate: true, matchTime: true, durationMinutes: true, isHome: true, teamGroups: true },
   });
 
+  if (maxSpots !== null) await notifyCompetitionMembers(match, [], true);
   let notifications = null;
   try {
     let notifyPlayerIds: string[] | undefined;

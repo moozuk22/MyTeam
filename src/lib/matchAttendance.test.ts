@@ -40,6 +40,14 @@ describe("game attendance changes", () => {
     expect(mocks.attendanceEvent).toHaveBeenCalledWith("club", "2026-10-17");
   });
 
+  it("does not allow attendance updates to bypass a competition reservation limit", async () => {
+    // Both coach and member attendance APIs must use registration.
+    mocks.match.mockResolvedValue({ maxSpots: 1 });
+    expect(await changeMatchAttendance(input)).toBe(false);
+    expect(await changeMatchAttendance({ ...input, byCoach: true })).toBe(false);
+    expect(mocks.upsert).not.toHaveBeenCalled();
+  });
+
   it("rejects unavailable games and ineligible players without saving or notifying", async () => {
     mocks.match.mockResolvedValueOnce(null);
     expect(await changeMatchAttendance(input)).toBe(false);

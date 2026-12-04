@@ -15,6 +15,8 @@ export interface MatchScheduleNotificationSummary {
 }
 
 export interface MatchScheduleSnapshot {
+  eventType?: string;
+  maxSpots?: number | null;
   opponent: string;
   location: string;
   matchDate: string;
@@ -52,10 +54,12 @@ function formatVenue(match: MatchScheduleSnapshot) {
 }
 
 function buildCreatedMessage(match: MatchScheduleSnapshot) {
+  if (match.eventType === "competition") return `Насрочено е състезание на ${formatMatchDateTime(match)}, ${match.location}.${match.maxSpots != null ? " Местата са ограничени — запишете се навреме!" : ""}`;
   return `Насрочен е мач срещу ${match.opponent} на ${formatMatchDateTime(match)} (${formatVenue(match)}).`;
 }
 
 function buildUpdatedMessage(previous: MatchScheduleSnapshot, next: MatchScheduleSnapshot) {
+  if (next.eventType === "competition") return `Промяна в състезанието: ${formatMatchDateTime(next)}, ${next.location}.`;
   const base = `Промяна в графика за мачове: мачът срещу ${previous.opponent} на ${formatMatchDateTime(previous)}`;
 
   const dateOrTimeChanged = previous.matchDate !== next.matchDate || previous.matchTime !== next.matchTime;
@@ -88,7 +92,7 @@ function buildMatchSchedulePayload(input: {
       : buildCreatedMessage(input.match);
 
   return {
-    title: "График за мачове",
+    title: input.match.eventType === "competition" ? "График за състезания" : "График за мачове",
     body,
     icon: "/myteam-logo.webp",
     badge: "/myteam-logo.webp",
@@ -99,6 +103,7 @@ function buildMatchSchedulePayload(input: {
 
 export function hasMatchScheduleChanged(previous: MatchScheduleSnapshot, next: MatchScheduleSnapshot) {
   return (
+    previous.eventType !== next.eventType ||
     previous.opponent !== next.opponent ||
     previous.location !== next.location ||
     previous.matchDate !== next.matchDate ||
@@ -116,7 +121,7 @@ export async function sendMatchScheduleNotifications(input: {
   teamGroups?: number[];
 }): Promise<MatchScheduleNotificationSummary> {
   const playerFilter =
-    input.playerIds && input.playerIds.length > 0
+    input.playerIds !== undefined
       ? { id: { in: input.playerIds } }
       : input.teamGroups && input.teamGroups.length > 0
         ? { teamGroup: { in: input.teamGroups } }

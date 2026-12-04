@@ -205,7 +205,7 @@ export async function GET(
       prisma.clubMatch.findMany({
         where: { clubId: id, matchDate: { in: dates } },
         select: {
-          id: true, eventType: true, opponent: true, location: true, matchDate: true, matchTime: true,
+          maxSpots: true, id: true, eventType: true, opponent: true, location: true, matchDate: true, matchTime: true,
           teamGroups: true, isHome: true, durationMinutes: true, customGroupId: true,
           customGroup: { select: { name: true, color: true } },
           description: includeFields, category: includeFields, homeScore: includeFields, awayScore: includeFields,

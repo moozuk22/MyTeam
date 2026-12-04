@@ -135,6 +135,7 @@ export function MatchPreviewDialog({
                     awayScore: matchViewMatch.awayScore,
                   };
                   setDayDetailsMatchEditForm({
+                    maxSpots: matchViewMatch.maxSpots == null ? "" : String(matchViewMatch.maxSpots),
                     description: matchViewMatch.description ?? "",
                     category: matchViewMatch.category ?? "",
                     opponent: matchViewMatch.opponent,

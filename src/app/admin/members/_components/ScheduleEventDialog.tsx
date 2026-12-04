@@ -2,6 +2,7 @@
 
 import type * as React from "react";
 import { TimeInput } from "@/components/TimeInput";
+import CompetitionCapacityFields from "@/components/CompetitionCapacityFields";
 import MatchExtraFields from "@/components/MatchExtraFields";
 import { MATCH_EVENT_TYPES, matchEventTypeLabel, type MatchEventType } from "@/lib/matchEventType";
 import MatchOverlapWarning from "@/components/MatchOverlapWarning";
@@ -520,6 +521,7 @@ export function ScheduleEventDialog({
                               <span className="amp-lbl amp-match-day-label">
                                 {formatIsoDateForDisplay(date)}
                               </span>
+                              {matchEventType === "competition" && <CompetitionCapacityFields value={details.maxSpots ?? ""} disabled={matchEditorSaving} onChange={(maxSpots) => setMatchDetailsPerDay((prev) => ({ ...prev, [date]: { ...details, maxSpots } }))} />}
                               <MatchExtraFields
                                 description={details.description ?? ""}
                                 category={details.category ?? ""}

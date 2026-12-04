@@ -55,7 +55,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           clubId, attendanceEnabled: true, matchDate: { gte: from, lte: to },
           ...(customGroupId ? { OR: [{ customGroupId }, { customGroupId: null }] } : coachGroupId ? { OR: [{ customGroup: { coachGroupId } }, { customGroupId: null }] } : {}),
         },
-        select: { id: true, matchDate: true, matchTime: true, opponent: true, customGroupId: true, teamGroups: true, players: { select: { playerId: true, present: true, reasonCode: true, reasonText: true } } },
+        select: { maxSpots: true, id: true, matchDate: true, matchTime: true, opponent: true, customGroupId: true, teamGroups: true, players: { select: { playerId: true, present: true, reasonCode: true, reasonText: true } } },
         orderBy: [{ matchDate: "asc" }, { matchTime: "asc" }, { id: "asc" }],
       }),
     ]);

@@ -22,6 +22,7 @@ export function useMatchEditorState() {
     Record<
       string,
       {
+        maxSpots?: string;
         description?: string;
         category?: string;
         opponent: string;
@@ -48,6 +49,7 @@ export function useMatchEditorState() {
   const dayDetailsMatchOriginalResult = useRef<MatchResultSnapshot>({ homeScore: null, awayScore: null });
 
   const [dayDetailsMatchEditForm, setDayDetailsMatchEditForm] = useState<{
+    maxSpots?: string;
     description: string;
     category: string;
     opponent: string;

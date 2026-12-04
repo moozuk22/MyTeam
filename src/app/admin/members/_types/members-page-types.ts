@@ -219,6 +219,7 @@ interface ClubMatch {
   eventType?: string;
   homeScore: number | null;
   awayScore: number | null;
+  maxSpots?: number | null;
   id: string;
   customGroupId: string | null;
   opponent: string;
