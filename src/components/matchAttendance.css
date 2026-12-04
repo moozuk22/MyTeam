@@ -1,4 +1,7 @@
 .match-attendance-panel { margin-top: 18px; text-align: left; }
+.match-registration-filters { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; }
+.match-registration-filters button { min-height: 40px; }
+.match-attendance-panel td:first-child { overflow-wrap: anywhere; }
 .match-attendance-panel button.amp-training-tag { font-family: inherit; cursor: pointer; }
 .match-attendance-panel button.amp-training-tag:disabled { cursor: wait; opacity: .6; }
 .match-attendance-table-reason { display: block; margin-top: 4px; color: rgba(255, 255, 255, .65); font-size: 11px; overflow-wrap: anywhere; }

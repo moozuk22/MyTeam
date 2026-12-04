@@ -24,7 +24,7 @@ export async function PATCH(request: NextRequest, { params }: Context) {
   const body = await request.json().catch(() => ({}));
   const attendance = parseMatchAttendance(body);
   if ("error" in attendance) return NextResponse.json(attendance, { status: 400 });
-  if (typeof body?.playerId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.playerId)) return NextResponse.json({ error: "Невалиден играч." }, { status: 400 });
+  if (typeof body?.playerId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.playerId)) return NextResponse.json({ error: "Невалиден състезател." }, { status: 400 });
   const saved = await changeMatchAttendance({ clubId: id, matchId, playerId: body.playerId, attendance, byCoach: true });
-  return saved ? NextResponse.json({ success: true }) : NextResponse.json({ error: "Мачът или играчът не е достъпен за промяна." }, { status: 404 });
+  return saved ? NextResponse.json({ success: true }) : NextResponse.json({ error: "Мачът или състезателят не е достъпен за промяна." }, { status: 404 });
 }

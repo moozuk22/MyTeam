@@ -59,7 +59,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         orderBy: [{ matchDate: "asc" }, { matchTime: "asc" }, { id: "asc" }],
       }),
     ]);
-    if (playerId && players.length === 0) return NextResponse.json({ error: "Играчът не е намерен." }, { status: 404 });
+    if (playerId && players.length === 0) return NextResponse.json({ error: "Състезателят не е намерен." }, { status: 404 });
     return NextResponse.json(buildMatchAttendanceReport(matches, players));
   } catch (error) {
     console.error("Game attendance report failed:", error);

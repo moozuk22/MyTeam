@@ -133,7 +133,7 @@ export function PaymentWorkflowDialog({ clubSettings, isAdmin, clubId }: Payment
                   <span className="amp-payment-workflow-copy">
                     <span className="amp-payment-workflow-title">Брой тренировки за 30 дни</span>
                     <span className="amp-payment-workflow-desc">
-                      Плащането задава брой тренировки и 30-дневен срок. Играчът е просрочен, когато изтече
+                      Плащането задава брой тренировки и 30-дневен срок. Състезателят е просрочен, когато изтече
                       срокът или тренировките станат 0.
                     </span>
                   </span>
