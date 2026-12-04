@@ -80,7 +80,7 @@ export default function MatchAttendancePanel({ clubId, matchId }: { clubId: stri
   return <section className="match-attendance-panel" aria-label="Присъствие за мача">
     <div className="amp-training-table-wrap">
       <button type="button" className="amp-training-players-toggle" aria-expanded={expanded} aria-controls={playersBodyId} onClick={() => setExpanded((current) => !current)}>
-        <span>{maxSpots == null ? `Играчи (${roster.players.length})` : `Записани (${registered.length}/${maxSpots}) · Чакащи (${waiting.length})`}</span>
+        <span>{maxSpots == null ? `Състезатели (${roster.players.length})` : `Записани (${registered.length}/${maxSpots}) · Чакащи (${waiting.length})`}</span>
         <span className={`amp-training-players-toggle-arrow${expanded ? " amp-training-players-toggle-arrow--open" : ""}`} aria-hidden="true">▾</span>
       </button>
       <div id={playersBodyId} className={`amp-training-players-body${expanded ? " amp-training-players-body--open" : ""}`} inert={!expanded}>

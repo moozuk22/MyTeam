@@ -34,7 +34,7 @@ export function ConfirmDeleteModal({
             Сигурен ли си, че искаш да премахнеш <strong>{member.fullName}</strong>?
           </p>
           <p className="amp-confirm-subtext">
-            Играчът ще бъде маркиран като неактивен.
+            Състезателят ще бъде маркиран като неактивен.
           </p>
 
           <fieldset className="amp-report-month-choice" disabled={isDeleting}>

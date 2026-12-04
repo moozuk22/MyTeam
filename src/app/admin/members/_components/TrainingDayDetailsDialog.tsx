@@ -751,7 +751,7 @@ export function TrainingDayDetailsDialog({
                           trainingDayDetailsTabLoading
                         }
                       >
-                        <span>Играчи ({trainingAttendanceStats.total})</span>
+                        <span>Състезатели ({trainingAttendanceStats.total})</span>
                         <span
                           className={`amp-training-players-toggle-arrow${trainingPlayersExpanded ? " amp-training-players-toggle-arrow--open" : ""}`}
                         >

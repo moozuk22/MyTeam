@@ -329,8 +329,8 @@ export function ReportsDialog({
   <div style="font-size:22px;font-weight:700;margin:0 0 4px;">${kind === "monthly" ? "Месечен отчет" : "Годишен отчет"}</div>
   <p style="margin:0 0 14px;color:#6b7280;font-size:13px;">Период: ${escapeHtml(periodTitle)}</p>
   ${scopeTitle ? `<p style="margin:0 0 14px;color:#6b7280;font-size:13px;">${escapeHtml(scopeTitle)}</p>` : ""}
-  ${yearly ? `<p style="font-size:12px;">Към ${escapeHtml(now.toLocaleDateString("bg-BG", { timeZone: "Europe/Sofia" }))}. Платени / дължими месечни такси; бъдещите месеци, освобождаванията и месеците преди началото на таксуване не участват в събираемостта. Предплатените месеци са показани, но участват в събираемостта, когато станат дължими. Филтър: ${statusFilter === "all" ? "Всички" : statusFilter === "paid" ? "Всички дължими такси са платени" : "Има неплатени такси"}. Обобщението обхваща всички избрани играчи преди филтъра за статус.</p>
-  <p style="font-size:12px;">Сумите са записаните при плащане стойности, а не текущата такса на играча. Старите плащания без записана сума са обозначени като неизвестни и не се приемат за нула. Общите суми обхващат показаната година по платения период, включително предплатените месеци. За таксуване извън календарни месеци се показва само платежна активност, без оценка на задълженията. Неактивните месеци не се включват в дължимите такси. За състезателите без запазена история на активността се показват само платените месеци. Изтритите профили запазват платежната си история. Използват се текущите групи, а за изтритите профили — групите при изтриване.</p>` : ""}
+  ${yearly ? `<p style="font-size:12px;">Към ${escapeHtml(now.toLocaleDateString("bg-BG", { timeZone: "Europe/Sofia" }))}. Платени / дължими месечни такси; бъдещите месеци, освобождаванията и месеците преди началото на таксуване не участват в събираемостта. Предплатените месеци са показани, но участват в събираемостта, когато станат дължими. Филтър: ${statusFilter === "all" ? "Всички" : statusFilter === "paid" ? "Всички дължими такси са платени" : "Има неплатени такси"}. Обобщението обхваща всички избрани състезатели преди филтъра за статус.</p>
+  <p style="font-size:12px;">Сумите са записаните при плащане стойности, а не текущата такса на състезателя. Старите плащания без записана сума са обозначени като неизвестни и не се приемат за нула. Общите суми обхващат показаната година по платения период, включително предплатените месеци. За таксуване извън календарни месеци се показва само платежна активност, без оценка на задълженията. Неактивните месеци не се включват в дължимите такси. За състезателите без запазена история на активността се показват само платените месеци. Изтритите профили запазват платежната си история. Използват се текущите групи, а за изтритите профили — групите при изтриване.</p>` : ""}
   <div style="display:flex;gap:12px;margin:0 0 16px;flex-wrap:wrap;">
     <div style="border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px;font-size:13px;min-width:140px;">${yearly ? "Платени / дължими такси" : "Платили"}: <strong>${paid}</strong> / ${totalRows}</div>
     <div style="border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px;font-size:13px;min-width:140px;">Събираемост: <strong>${yearly && totalRows === 0 ? "—" : `${percent}%`}</strong></div>
@@ -373,7 +373,7 @@ export function ReportsDialog({
               if (!e.currentTarget.contains(e.relatedTarget)) setPlayerMenuOpen(false);
             }}
           >
-            <label className="rd-label" htmlFor="rd-player-search">Играч</label>
+            <label className="rd-label" htmlFor="rd-player-search">Състезател</label>
             <div className="rd-select-wrap">
               <input
                 id="rd-player-search"
@@ -385,7 +385,7 @@ export function ReportsDialog({
                 aria-controls="rd-player-options"
                 aria-activedescendant={playerMenuOpen ? `rd-player-option-${activePlayerOption}` : undefined}
                 autoComplete="off"
-                placeholder={loading ? "Зареждане…" : "Всички играчи — търсете по име…"}
+                placeholder={loading ? "Зареждане…" : "Всички състезатели — търсете по име…"}
                 value={playerSearch}
                 disabled={loading}
                 onFocus={() => {
@@ -421,7 +421,7 @@ export function ReportsDialog({
               <ChevronDownIcon />
             </div>
             {playerMenuOpen && (
-              <div id="rd-player-options" className="rd-player-options" role="listbox" aria-label="Играчи от групата">
+              <div id="rd-player-options" className="rd-player-options" role="listbox" aria-label="Състезатели от групата">
                 <div
                   id="rd-player-option-0"
                   role="option"
@@ -433,7 +433,7 @@ export function ReportsDialog({
                     setPlayerSearch("");
                     setPlayerMenuOpen(false);
                   }}
-                >Всички играчи</div>
+                >Всички състезатели</div>
                 {matchingPlayers.map((player, index) => (
                   <div
                     key={player.id}
@@ -450,7 +450,7 @@ export function ReportsDialog({
                   >{player.fullName}{player.isDeleted ? " (изтрит)" : ""}</div>
                 ))}
                 {matchingPlayers.length === 0 && (
-                  <div className="rd-player-no-results">Няма играчи с това име.</div>
+                  <div className="rd-player-no-results">Няма състезатели с това име.</div>
                 )}
               </div>
             )}
