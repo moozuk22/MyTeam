@@ -668,3 +668,8 @@
 .debtGroup[open]>summary>svg { transform:rotate(180deg); }
 .debtGroup .debtList { padding:0 10px 8px; }
 .debtCoach h3 button:focus-visible,.debtGroup summary:focus-visible { outline:2px solid #32cd32; outline-offset:-3px; }
+
+/* Keep debt controls consistent across browsers without native arrow tracks. */
+.debtFilters select { appearance:none; padding-right:36px; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%239ca898' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 12px center; }
+.debtsDialog,.debtsDialogList { scrollbar-width:none; }
+.debtsDialog::-webkit-scrollbar,.debtsDialogList::-webkit-scrollbar { display:none; width:0; height:0; }
