@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { SkeletonLine } from "./FinanceSkeleton";
 import styles from "./ActiveDevicesModal.module.css";
 
-type PlayerDevices = { id: string; fullName: string; activeDeviceCount: number };
+type DeviceCount = { id: string; fullName: string; activeDeviceCount: number };
 type Filter = "all" | "active" | "inactive";
 const filters: { value: Filter; label: string }[] = [
   { value: "all", label: "Всички" },
@@ -11,15 +12,9 @@ const filters: { value: Filter; label: string }[] = [
   { value: "inactive", label: "Без активни устройства" },
 ];
 
-export default function ActiveDevicesModal({ clubId, onClose }: { clubId: string; onClose: () => void }) {
-  const [players, setPlayers] = useState<PlayerDevices[]>([]);
-  const [filter, setFilter] = useState<Filter>("all");
-  const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [hasLoaded, setHasLoaded] = useState(false);
-  const [accessError, setAccessError] = useState<"session" | "forbidden" | null>(null);
-  const [refresh, setRefresh] = useState(0);
+export default function ActiveDevicesModal({ clubId, onClose, isAdmin = false }: { clubId: string; onClose: () => void; isAdmin?: boolean }) {
+  const [section, setSection] = useState<"players" | "coaches">("players");
+  const audience = isAdmin ? section : "players";
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   useEffect(() => { closeRef.current = onClose; }, [onClose]);
@@ -49,6 +44,40 @@ export default function ActiveDevicesModal({ clubId, onClose }: { clubId: string
     };
   }, []);
 
+  return (
+    <div className="amp-overlay" onClick={onClose}>
+      <div ref={dialogRef} className={`amp-modal ${styles.modal}`} role="dialog" aria-modal="true" aria-labelledby="active-devices-title" tabIndex={-1} onClick={(event) => event.stopPropagation()}>
+        <h2 id="active-devices-title" className={`amp-modal-title ${styles.title}`}>
+          <span className="amp-modal-title-gradient">Активирани известия</span>
+          <button className="amp-modal-close" type="button" onClick={onClose} aria-label="Затвори">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </h2>
+        {isAdmin && (
+          <div className={styles.sections} role="group" aria-label="Тип на списъка">
+            <button type="button" className={`${styles.filter} ${styles.all}`} aria-pressed={audience === "players"} onClick={() => setSection("players")}>Състезатели</button>
+            <button type="button" className={`${styles.filter} ${styles.all}`} aria-pressed={audience === "coaches"} onClick={() => setSection("coaches")}>Треньори</button>
+          </div>
+        )}
+        <ActiveDevicesList key={`${clubId}:${audience}`} clubId={clubId} audience={audience} />
+      </div>
+    </div>
+  );
+}
+
+export function ActiveDevicesList({ clubId, audience }: { clubId: string; audience: "players" | "coaches" }) {
+  const isCoaches = audience === "coaches";
+  const [players, setPlayers] = useState<DeviceCount[]>([]);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const [accessError, setAccessError] = useState<"session" | "forbidden" | null>(null);
+  const [refresh, setRefresh] = useState(0);
   useEffect(() => {
     let active = true;
     async function load() {
@@ -56,7 +85,7 @@ export default function ActiveDevicesModal({ clubId, onClose }: { clubId: string
       setError("");
       setAccessError(null);
       try {
-        const response = await fetch(`/api/admin/members/push-devices?clubId=${encodeURIComponent(clubId)}`, {
+        const response = await fetch(`/api/admin/members/${isCoaches ? "coach-push-devices" : "push-devices"}?clubId=${encodeURIComponent(clubId)}`, {
           cache: "no-store",
         });
         if (!active) return;
@@ -67,9 +96,9 @@ export default function ActiveDevicesModal({ clubId, onClose }: { clubId: string
           return;
         }
         if (!response.ok) throw new Error("Неуспешно зареждане. Опитайте отново с „Обнови“.");
-        const data: { players: PlayerDevices[] } = await response.json();
+        const data: { players?: DeviceCount[]; coaches?: DeviceCount[] } = await response.json();
         if (active) {
-          setPlayers(data.players);
+          setPlayers((isCoaches ? data.coaches : data.players) ?? []);
           setHasLoaded(true);
         }
       } catch (error) {
@@ -83,7 +112,7 @@ export default function ActiveDevicesModal({ clubId, onClose }: { clubId: string
     void load();
     // Ignore late responses without triggering an AbortError during effect cleanup.
     return () => { active = false; };
-  }, [clubId, refresh]);
+  }, [clubId, refresh, isCoaches]);
 
   const activeCount = players.filter((player) => player.activeDeviceCount > 0).length;
   const counts = { all: players.length, active: activeCount, inactive: players.length - activeCount };
@@ -93,21 +122,10 @@ export default function ActiveDevicesModal({ clubId, onClose }: { clubId: string
     (filter === "all" || (filter === "active" ? player.activeDeviceCount > 0 : player.activeDeviceCount === 0))
   );
 
-  return (
-    <div className="amp-overlay" onClick={onClose}>
-      <div ref={dialogRef} className={`amp-modal ${styles.modal}`} role="dialog" aria-modal="true" aria-labelledby="active-devices-title" tabIndex={-1} onClick={(event) => event.stopPropagation()}>
-        <h2 id="active-devices-title" className={`amp-modal-title ${styles.title}`}>
-          <span className="amp-modal-title-gradient">Активирани известия</span>
-          <button className="amp-modal-close" type="button" onClick={onClose} aria-label="Затвори">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M18 6 6 18" />
-              <path d="m6 6 12 12" />
-            </svg>
-          </button>
-        </h2>
-        <p className={styles.description}>Активни устройства на състезателите в текущия клуб.</p>
+  return <div className={styles.content}>
+        <p className={styles.description}>{isCoaches ? "Активни устройства на треньорите в текущия клуб." : "Активни устройства на състезателите в текущия клуб."}</p>
         <div className={styles.toolbar}>
-          <span role="status">{loading ? (hasLoaded ? "Обновяване…" : "Зареждане…") : hasLoaded ? `${players.length} състезатели` : "Данните не са заредени"}</span>
+          <span role="status" aria-label={loading ? "Зареждане" : undefined} aria-busy={loading}>{loading ? <SkeletonLine wide /> : hasLoaded ? `${players.length} ${isCoaches ? "треньори" : "състезатели"}` : "Данните не са заредени"}</span>
           <button type="button" className={styles.refresh} disabled={loading || accessError !== null} onClick={() => setRefresh((value) => value + 1)}>Обнови</button>
         </div>
         <input
@@ -138,9 +156,9 @@ export default function ActiveDevicesModal({ clubId, onClose }: { clubId: string
           </div>
         )}
         <div className={styles.list} aria-busy={loading}>
-          {loading && !hasLoaded ? <p className={styles.empty} role="status">Зареждане на устройствата…</p>
+          {loading && !hasLoaded ? <div role="status" aria-label="Зареждане" aria-busy="true">{Array.from({ length: 4 }, (_, index) => <div key={index} className={styles.row} aria-hidden="true"><SkeletonLine wide /><SkeletonLine /></div>)}</div>
             : !hasLoaded ? null
-            : visiblePlayers.length === 0 ? <p className={styles.empty} role="status">{players.length === 0 ? "Няма активни състезатели в този клуб." : searchQuery ? "Няма състезатели, отговарящи на търсенето и избрания филтър." : "Няма състезатели, отговарящи на избрания филтър."}</p>
+            : visiblePlayers.length === 0 ? <p className={styles.empty} role="status">{players.length === 0 ? (isCoaches ? "Няма треньори в този клуб." : "Няма активни състезатели в този клуб.") : searchQuery ? (isCoaches ? "Няма треньори, отговарящи на търсенето и избрания филтър." : "Няма състезатели, отговарящи на търсенето и избрания филтър.") : (isCoaches ? "Няма треньори, отговарящи на избрания филтър." : "Няма състезатели, отговарящи на избрания филтър.")}</p>
             : <ul>{visiblePlayers.map((player) => (
               <li key={player.id} className={styles.row}>
                 <span className={styles.name}>{player.fullName}</span>
@@ -151,7 +169,5 @@ export default function ActiveDevicesModal({ clubId, onClose }: { clubId: string
               </li>
             ))}</ul>}
         </div>
-      </div>
-    </div>
-  );
+  </div>;
 }

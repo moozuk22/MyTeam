@@ -32,6 +32,11 @@ TypeScript, Prisma, and PostgreSQL.
 - `src/app/admin/players/_components/` contains demo and coach notification
   panels, each owning its selection, sending state, and requests. The page
   retains club loading, filtering, navigation, and visit-notification settings.
+- The members page’s **Активирани известия** dialog lists player device counts.
+  Admins can also select **Треньори** for coach-group device counts in the current
+  club, with the same search, filters, and manual refresh. The coach-count API
+  requires the admin role and counts only active subscriptions linked to that
+  club’s coach groups; club-wide admin subscriptions are excluded.
 - `src/app/admin/discounts/` separates partner and club editors into
   `_components/` and `_hooks/`, with shared types in `_types/`.
   Partners support an optional phone number and custom call/shop button labels.

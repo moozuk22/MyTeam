@@ -1887,7 +1887,7 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
         <SentMessageHistoryModal view={isAdmin ? "admin" : "coach"} onClose={() => setSentHistoryOpen(false)} />
       )}
       {activeDevicesOpen && (isAdmin || isCoach) && clubId && (
-        <ActiveDevicesModal key={clubId} clubId={clubId} onClose={() => setActiveDevicesOpen(false)} />
+        <ActiveDevicesModal key={`${clubId}:${isAdmin}`} clubId={clubId} isAdmin={isAdmin} onClose={() => setActiveDevicesOpen(false)} />
       )}
       <MembersGuideDialog membersGuide={membersGuide} />
     </main>
