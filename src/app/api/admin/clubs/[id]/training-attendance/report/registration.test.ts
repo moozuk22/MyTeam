@@ -92,8 +92,9 @@ describe("attendance eligibility from player registration", () => {
     mocks.players.mockResolvedValue([{ ...newPlayer, createdAt: new Date("2026-01-01T00:00:00Z"), attendanceMemberships: [{ scopeKey: "custom_group:custom-1", joinedAt: new Date("2026-10-20T12:00:00Z"), leftAt: null }] }]);
     mocks.custom.mockResolvedValue({ id: "custom-1", trainingDates: ["2026-10-02", "2026-10-21"], trainingWeekdays: [], players: [{ playerId: newPlayer.id }] });
     const data = await report("customTrainingGroupId=custom-1");
-    expect(data.players[0].attendance["2026-10-02"]).toBeUndefined();
-    expect(data.players[0].attendance["2026-10-21"].present).toBe(true);
+    // Custom-group reports use session column keys, including inferred sessions.
+    expect(Object.keys(data.players[0].attendance).some((key) => key.startsWith("2026-10-02"))).toBe(false);
+    expect(data.players[0].attendance["2026-10-21T00:00#custom_group:custom-1"]).toEqual({ present: true, reasonCode: null });
   });
 
   it("preserves a manual historical decision even when it predates import", async () => {

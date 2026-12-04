@@ -40,6 +40,13 @@ describe("individual attendance report", () => {
     mocks.optOuts.mockResolvedValue([]);
   });
 
+  it.each([false, true])("excludes inferred paused attendance even in locked rosters; recorded=%s", async (recorded) => {
+    mocks.player.mockResolvedValue({ id: "player-1", fullName: "Athlete", teamGroup: 2012, paymentWaivers: [{ waivedFor: new Date("2026-10-01") }] });
+    mocks.sessions.mockResolvedValue([{ id: "session", scopeKey: "coach_group:a", scopeType: "coachGroup", trainingDate: new Date("2026-10-02"), trainingTime: "18:00", rosterLockedAt: new Date("2026-10-02"), players: [{ playerId: "player-1", present: true, attendanceRecorded: recorded, reasonCode: null }] }]);
+    const data = await (await report("playerId=player-1")).json();
+    expect(Object.keys(data.players[0].attendance)).toHaveLength(recorded ? 1 : 0);
+  });
+
   it.each([false, true])("excludes unrelated club dates from a coach-group report, stored=%s", async (hasSession) => {
     const groupId = "10000000-0000-4000-8000-000000000002";
     mocks.club.mockResolvedValue({ id: "club-1", trainingGroupMode: "team_group", trainingDates: ["2026-10-03"], trainingWeekdays: [] });

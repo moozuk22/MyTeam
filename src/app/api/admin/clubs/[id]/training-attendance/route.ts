@@ -4,7 +4,7 @@ import { denyTrainingWrite, trainingTargetFromBody } from "@/lib/trainingWriteAc
 import { trainingRequiresCheckIn } from "@/lib/trainingAttendanceDefaults";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { isEligibleForMembership, isEligibleForTraining } from "@/lib/attendanceEligibility";
+import { isEligibleForMembership, isTrainingPaused, isEligibleForTraining } from "@/lib/attendanceEligibility";
 import { publishMemberUpdated } from "@/lib/memberEvents";
 import { verifyAdminToken } from "@/lib/adminAuth";
 import { publishTrainingAttendanceUpdated } from "@/lib/trainingAttendanceEvents";
@@ -183,7 +183,7 @@ export async function GET(
   const coachGroupId = request.nextUrl.searchParams.get("coachGroupId");
   if (trainingSessionId || coachGroupId) {
     if ([trainingSessionId, coachGroupId].some((value) => value && !/^[0-9a-f-]{36}$/i.test(value))) return NextResponse.json({ error: "Invalid session or coach group" }, { status: 400 });
-    const include = { players: { include: { player: { select: { cards: { where: { isActive: true }, take: 1, select: { cardCode: true } } } } } } };
+    const include = { players: { include: { player: { select: { paymentWaivers: { select: { waivedFor: true } }, cards: { where: { isActive: true }, take: 1, select: { cardCode: true } } } } } } };
     const selected = trainingSessionId ? await prisma.trainingSession.findFirst({
       where: {
         id: trainingSessionId, clubId: id, ...(coachGroupId ? { scopeId: coachGroupId } : {}),
@@ -212,7 +212,7 @@ export async function GET(
         clubId: id, isActive: true,
         ...(customSession ? { customTrainingGroups: { some: { groupId: scopeId! } } } : { coachGroups: { some: { id: scopeId! } } }),
       },
-      select: { id: true, fullName: true, teamGroup: true, createdAt: true, attendanceStartedAt: true, attendanceMemberships: true, cards: { where: { isActive: true }, take: 1 } },
+      select: { id: true, fullName: true, teamGroup: true, createdAt: true, attendanceStartedAt: true, attendanceMemberships: true, paymentWaivers: { select: { waivedFor: true } }, cards: { where: { isActive: true }, take: 1 } },
     });
     const now = new Date();
     const localNow = new Intl.DateTimeFormat("sv-SE", { timeZone: FIXED_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(now).replace(" ", "T");
@@ -239,6 +239,11 @@ export async function GET(
     if (customSession && selected && !selected.rosterLockedAt && isEligibleForTraining(now, utcDateToIsoDate(selected.trainingDate), selected.trainingTime)) {
       const memberIds = new Set(members.map((member) => member.id));
       selected.players = selected.players.filter((player) => player.attendanceRecorded || (player.playerId && memberIds.has(player.playerId)));
+    }
+    // Existing snapshots may contain default-present athletes paused later.
+    // Hide inferred attendance, while retaining deliberate attendance decisions.
+    for (const entry of rows) {
+      entry.players = entry.players.filter((row) => row.attendanceRecorded || row.creditChargedAt || !row.player || !isTrainingPaused(row.player, utcDateToIsoDate(entry.trainingDate)));
     }
     const attendanceStats = (players: { playerId: string | null; present: boolean }[]) => {
       const roster = players.filter((player) => player.playerId);
@@ -564,7 +569,7 @@ export async function GET(
     : [];
   const attendanceSessions = await prisma.trainingSession.findMany({
     where: { clubId: id, scopeKey, trainingDate: { in: upcomingDates.map(isoDateToUtcMidnight) }, status: { not: "cancelled" } },
-    select: { trainingDate: true, trainingTime: true, rosterLockedAt: true, players: { select: { playerId: true, present: true, attendanceRecorded: true } } },
+    select: { trainingDate: true, trainingTime: true, rosterLockedAt: true, players: { select: { playerId: true, present: true, attendanceRecorded: true, creditChargedAt: true } } },
   });
   const lockedPlayerIds = attendanceSessions.filter((entry) => entry.rosterLockedAt).flatMap((entry) => entry.players.flatMap((row) => row.playerId ? [row.playerId] : []));
 
@@ -584,7 +589,7 @@ export async function GET(
       teamGroup: true,
       createdAt: true,
       attendanceStartedAt: true,
-      attendanceMemberships: true,
+      attendanceMemberships: true, paymentWaivers: { select: { waivedFor: true } },
       cards: {
         where: { isActive: true },
         orderBy: { createdAt: "desc" },
@@ -636,6 +641,9 @@ export async function GET(
   const attendanceSessionByDate = new Map(attendanceSessions.map((entry) => [utcDateToIsoDate(entry.trainingDate), entry]));
   const eligiblePlayersOnDate = (date: string) => players.filter((player) => {
     const entry = attendanceSessionByDate.get(date);
+    const row = entry?.players.find((row) => row.playerId === player.id);
+    if (row?.attendanceRecorded || row?.creditChargedAt) return true;
+    if (isTrainingPaused(player, date)) return false;
     if (entry?.rosterLockedAt) return entry.players.some((row) => row.playerId === player.id);
     if (customTrainingGroup && !customPlayerIds.includes(player.id)) return false;
     if (trainingGroup && (player.teamGroup === null || !trainingGroup.teamGroups.includes(player.teamGroup))) return false;

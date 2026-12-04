@@ -7,7 +7,7 @@ import {
   isoDateToUtcMidnight,
   utcDateToIsoDate,
 } from "@/lib/training";
-import { isEligibleForMembership, type AttendancePlayer } from "@/lib/attendanceEligibility";
+import { isEligibleForMembership, isTrainingPaused, type AttendancePlayer } from "@/lib/attendanceEligibility";
 import { getTrainingSessionScopeKey } from "@/lib/trainingSessions";
 import { trainingRequiresCheckIn } from "@/lib/trainingAttendanceDefaults";
 
@@ -193,7 +193,7 @@ export async function GET(
             { attendanceMemberships: { some: { scopeKey: `coach_group:${coachGroupId}` } } },
           ] } : {}),
         },
-        select: { id: true, fullName: true, teamGroup: true, createdAt: true, attendanceStartedAt: true, attendanceMemberships: true },
+        select: { id: true, fullName: true, teamGroup: true, createdAt: true, attendanceStartedAt: true, attendanceMemberships: true, paymentWaivers: { select: { waivedFor: true } } },
       });
       if (!targetPlayer) {
         return NextResponse.json({ error: "Player not found" }, { status: 404 });
@@ -321,7 +321,7 @@ export async function GET(
         players: {
           select: {
             playerId: true,
-            present: true, attendanceRecorded: true,
+            present: true, attendanceRecorded: true, creditChargedAt: true,
             reasonCode: true,
           },
         },
@@ -359,7 +359,7 @@ export async function GET(
               { id: { in: preservedPlayerIds } },
             ] } : {}),
           },
-          select: { id: true, fullName: true, teamGroup: true, createdAt: true, attendanceStartedAt: true, attendanceMemberships: true },
+          select: { id: true, fullName: true, teamGroup: true, createdAt: true, attendanceStartedAt: true, attendanceMemberships: true, paymentWaivers: { select: { waivedFor: true } } },
           orderBy: { fullName: "asc" },
         });
 
@@ -395,8 +395,9 @@ export async function GET(
       const row = session.players.find((entry) => entry.playerId === player.id);
       // A locked roster is the historical membership snapshot, even when its
       // corrected start time falls outside the player's enrollment period.
+      if (row?.attendanceRecorded || row?.creditChargedAt) return true;
+      if (isTrainingPaused(player, utcDateToIsoDate(session.trainingDate))) return false;
       if (session.rosterLockedAt) return Boolean(row);
-      if (row?.attendanceRecorded) return true;
       if (!belongsToCurrentTeam(player)) return false;
       return isEligibleForMembership(player, utcDateToIsoDate(session.trainingDate), session.trainingTime, session.scopeKey ?? scopeKey, row?.attendanceRecorded);
     };
@@ -453,6 +454,7 @@ export async function GET(
             const sessions = storedSessions.filter((s) => utcDateToIsoDate(s.trainingDate) === d);
             if (sessions.length) return sessions.some((s) => eligibleForSession(p, s));
             if (!belongsToCurrentTeam(p)) return false;
+            if (isTrainingPaused(p, d)) return false;
             if (optOutMap.get(p.id)?.has(d)) return true;
             return fallbackSchedules.some(({ schedule, dates }) => {
               if (!dates.has(d)) return false;
