@@ -66,6 +66,7 @@ export default function FinanceDashboard({ clubId, data, report, month, filters,
   const [ordering,setOrdering] = useState(false);
   const [categoryVisibility,setCategoryVisibility] = useState<'all' | 'active' | 'hidden'>('all');
   const [debtsOpen,setDebtsOpen] = useState(false);
+  const [groupedDebts,setGroupedDebts] = useState(false);
   const [allExpenses,setAllExpenses] = useState(false);
   const [formOpen,setFormOpen] = useState(false);
   const categoriesDialogRef = useRef<HTMLDialogElement>(null);
@@ -351,7 +352,8 @@ export default function FinanceDashboard({ clubId, data, report, month, filters,
           {data?.incomplete && <p className={styles.error}>Има неуточнени такси. Общата сума е непълна.</p>}
           {!data && <FinanceSkeleton variant="debts" />}<ul className={styles.debtList}>{orderedDebts.slice(0,5).map(renderDebt)}</ul>
           {data && !data.debts.length && <p className={styles.empty}>Няма неплатени задължения.</p>}
-          {data && data.debts.length > 5 && <button className={styles.wide} type="button" onClick={() => { setActionDropdown(null); setDebtsOpen(true); }}>Виж всички {data.debts.length} състезатели →</button>}
+          {data && data.debts.length > 5 && <button className={styles.wide} type="button" onClick={() => { setActionDropdown(null); setGroupedDebts(false); setDebtsOpen(true); }}>Виж всички {data.debts.length} състезатели →</button>}
+          {data && data.debts.length > 0 && <button className={styles.wide} type="button" onClick={() => { setActionDropdown(null); setGroupedDebts(true); setDebtsOpen(true); }}>По треньори и групи →</button>}
         </section>);
   return <div ref={dashboardRef} className={styles.dashboard} data-view={ledgerView} data-editing={Boolean(draft?.id)}>
     {draft?.id && !mobileEdit && <div className={styles.editBackdrop} aria-hidden="true" />}
@@ -506,7 +508,7 @@ export default function FinanceDashboard({ clubId, data, report, month, filters,
       </>}</aside>
     </div>
 
-          {debtsOpen && <FinanceDebtsDialog debts={orderedDebts} renderDebt={renderDebt} onClose={() => setDebtsOpen(false)} />}
+          {debtsOpen && <FinanceDebtsDialog grouped={groupedDebts} debts={orderedDebts} renderDebt={renderDebt} onClose={() => setDebtsOpen(false)} />}
           {remove && <FinanceDeleteDialog entry={remove} saving={saving} error={error} onClose={() => setRemove(null)} onConfirm={() => void mutate({action:remove.kind === 'revenue' ? 'deleteRevenue' : 'deleteExpense',id:remove.id})} />}
           {selectedPlayerId && <Suspense fallback={<FinancePlayerSkeleton onClose={() => setSelectedPlayerId(null)} />}><FinancePlayerDetails key={selectedPlayerId} playerId={selectedPlayerId} clubId={clubId} onClose={() => setSelectedPlayerId(null)} /></Suspense>}
   </div>;
