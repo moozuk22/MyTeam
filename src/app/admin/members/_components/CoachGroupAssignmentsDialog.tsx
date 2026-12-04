@@ -107,9 +107,14 @@ export function CoachGroupAssignmentsDialog({
                     bulkCoachGroupLoadingMembers ||
                     bulkCoachGroupVisibleMembers.length === 0
                   }
-                  onClick={() =>
-                    setBulkCoachGroupSelectedIds(new Set(bulkCoachGroupVisibleMembers.map((m) => m.id)))
-                  }
+                  onClick={() => {
+                    setBulkCoachGroupSelectedIds((prev) => {
+                      const next = new Set(prev);
+                      for (const member of bulkCoachGroupVisibleMembers) next.add(member.id);
+                      return next;
+                    });
+                    setBulkCoachGroupSearchTerm("");
+                  }}
                 >
                   Избери всички видими ({bulkCoachGroupVisibleMembers.length})
                 </button>
