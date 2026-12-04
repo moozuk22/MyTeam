@@ -1538,6 +1538,10 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
         isCoach={isCoach}
         clubId={clubId}
         refreshMembersList={refreshMembersList}
+        onTrainingGroupsMoved={() => {
+          // Same condition as the load in useTrainingGroups: only these views show training groups.
+          if (isCustomTrainingGroupMode || coachGroupId) void trainingGroups.loadCustomTrainingGroups();
+        }}
       />
       {trainingGroupDeleteConfirmOpen && (
         <ConfirmDeleteTrainingGroupModal
@@ -1778,6 +1782,7 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
             if (reactivatingMemberId || deletingPermanentMemberId) return;
             setInactiveActionError("");
             const failedNames: string[] = [];
+            const keptWithHistoryNames: string[] = [];
             try {
               for (const member of selectedMembers) {
                 setDeletingPermanentMemberId(member.id);
@@ -1787,6 +1792,10 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ action: "delete_permanently" }),
                   });
+                  if (response.status === 409) {
+                    keptWithHistoryNames.push(member.fullName);
+                    continue;
+                  }
                   if (!response.ok) {
                     failedNames.push(member.fullName);
                     continue;
@@ -1797,9 +1806,14 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
                   failedNames.push(member.fullName);
                 }
               }
-              if (failedNames.length > 0) {
-                setInactiveActionError(`Неуспешно изтриване: ${failedNames.join(", ")}. Опитай отново.`);
+              const messages: string[] = [];
+              if (keptWithHistoryNames.length > 0) {
+                messages.push(`Не са изтрити, защото имат история (присъствия, мачове, записвания, отстъпки или плащания), и остават деактивирани: ${keptWithHistoryNames.join(", ")}.`);
               }
+              if (failedNames.length > 0) {
+                messages.push(`Неуспешно изтриване: ${failedNames.join(", ")}. Опитай отново.`);
+              }
+              if (messages.length > 0) setInactiveActionError(messages.join(" "));
             } finally {
               setDeletingPermanentMemberId(null);
             }

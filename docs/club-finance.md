@@ -80,6 +80,13 @@ Past status changes are not stored. For existing inactive players, reports retai
 paid months only. They do not infer unpaid months from `updated_at`. Restoration
 preserves these paid months and starts a new active period.
 
+Permanent deletion is possible only for a player without history: no training dated
+today or earlier, no training with a saved decision, no training opt-outs, no match attendance, no
+competition or limited-training registrations, no partner discount usage, no payment
+logs, no IRIS payments, and no waivers. Otherwise the API returns `409`, and the player stays
+deactivated with all history (see `src/lib/playerHistory.ts`). So the archive below
+is a safeguard for older data and rare cases.
+
 Permanent deletion removes the profile and contact data. A database trigger first
 saves the name, report periods, group IDs, payment amounts, currencies, payment dates,
 paid months, and waivers in `player_report_archives`. Club reports include these

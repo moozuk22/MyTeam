@@ -21,6 +21,7 @@ import {
 } from "@/lib/paymentStatus";
 import { isValidPhone, normalizePhone } from "@/lib/phone";
 import { parsePaymentAmount } from "@/lib/paymentAmount";
+import { playerHasHistory, PLAYER_HAS_HISTORY_ERROR } from "@/lib/playerHistory";
 
 
 export const runtime = "nodejs";
@@ -477,15 +478,17 @@ export async function PATCH(
     }
 
     if (action === "delete_permanently") {
-      await withPrismaPoolRetry(() => prisma.$transaction([
-        prisma.card.deleteMany({
-          where: { playerId: id },
-        }),
-        prisma.player.delete({
-          where: { id },
-        }),
-      ]));
+      // Deleting cascades to match attendance, registrations, discounts and payments, and unlinks
+      // training rows (SET NULL), so only players without history may go.
+      const deleted = await withPrismaPoolRetry(() => prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM players WHERE id = ${id}::uuid FOR UPDATE`;
+        if (await playerHasHistory(tx, id)) return false;
+        await tx.card.deleteMany({ where: { playerId: id } });
+        await tx.player.delete({ where: { id } });
+        return true;
+      }));
 
+      if (!deleted) return NextResponse.json({ error: PLAYER_HAS_HISTORY_ERROR }, { status: 409 });
       return NextResponse.json({ success: true, id });
     }
 
