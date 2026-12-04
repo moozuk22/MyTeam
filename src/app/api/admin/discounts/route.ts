@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { parsePartnerContact } from "@/lib/partnerContact";
 import { prisma } from "@/lib/db";
 import { verifyAdminToken } from "@/lib/adminAuth";
 
@@ -33,8 +34,15 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
+    let contact;
+    try {
+      contact = parsePartnerContact(body);
+    } catch (error) {
+      return NextResponse.json({ error: (error as Error).message }, { status: 400 });
+    }
     const discount = await prisma.partnerDiscount.create({
       data: {
+        ...contact,
         name: body.name,
         logoUrl: body.logoUrl,
         badgeText: body.badgeText,
@@ -64,10 +72,17 @@ export async function PUT(request: NextRequest) {
 
   try {
     const body = await request.json();
+    let contact;
+    try {
+      contact = parsePartnerContact(body);
+    } catch (error) {
+      return NextResponse.json({ error: (error as Error).message }, { status: 400 });
+    }
     const { id, ...data } = body;
     const discount = await prisma.partnerDiscount.update({
       where: { id },
       data: {
+        ...contact,
         name: data.name,
         logoUrl: data.logoUrl,
         badgeText: data.badgeText,

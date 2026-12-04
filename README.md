@@ -34,6 +34,10 @@ TypeScript, Prisma, and PostgreSQL.
   retains club loading, filtering, navigation, and visit-notification settings.
 - `src/app/admin/discounts/` separates partner and club editors into
   `_components/` and `_hooks/`, with shared types in `_types/`.
+  Partners support an optional phone number and custom call/shop button labels.
+  Member call buttons use `tel:` links and appear only when a phone is saved;
+  blank labels default to „Обади се“ and „Пазарувай онлайн“.
+
 - `src/components/push/usePushSubscription.ts` owns subscription state and
   operations. `PushNotificationsPanel.tsx` renders status and controls;
   `IPhonePushGuide.tsx` renders installation instructions. Browser helpers and

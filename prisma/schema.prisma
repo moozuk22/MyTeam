@@ -762,6 +762,9 @@ model PartnerDiscount {
   code        String?
   validUntil  DateTime? @map("valid_until") @db.Timestamptz(6)
   storeUrl    String?   @map("store_url")
+  phoneNumber String?   @map("phone_number")
+  callButtonText String? @map("call_button_text")
+  storeButtonText String? @map("store_button_text")
   terms       String[]
   themeColor  String?   @map("theme_color")
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
