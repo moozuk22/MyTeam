@@ -199,7 +199,7 @@ model ClubCustomTrainingGroup {
   createdAt               DateTime                        @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt               DateTime                        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   club                    Club                            @relation(fields: [clubId], references: [id], onDelete: Cascade)
-  coachGroup              CoachGroup?                     @relation(fields: [coachGroupId], references: [id], onDelete: Cascade)
+  coachGroup              CoachGroup?                     @relation(fields: [coachGroupId], references: [id], onDelete: NoAction)
   players                 ClubCustomTrainingGroupPlayer[]
   matches                 ClubMatch[]
 

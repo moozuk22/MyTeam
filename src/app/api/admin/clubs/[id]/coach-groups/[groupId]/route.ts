@@ -1,4 +1,7 @@
-import { updateClubFees, FeeSettingsError } from "@/lib/clubFees";
+import { updateClubFees } from "@/lib/clubFees";
+import { coachGroupDeleteErrorResponse } from "@/lib/coachGroupDeleteResponse";
+import { canAccessTrainingClub } from "@/lib/exercise/access";
+import { hasTrustedOrigin } from "@/lib/requestOrigin";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { verifyAdminToken } from "@/lib/adminAuth";
@@ -74,16 +77,20 @@ export async function DELETE(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  if (!hasTrustedOrigin(request)) return NextResponse.json({ error: "Невалиден източник на заявката." }, { status: 403 });
+
   const { id: clubId, groupId } = await params;
   if (!UUID_REGEX.test(clubId) || !UUID_REGEX.test(groupId)) {
     return NextResponse.json({ error: "Coach group not found" }, { status: 404 });
   }
+  if (!canAccessTrainingClub(session, clubId)) return NextResponse.json({ error: "Нямате достъп до този клуб." }, { status: 403 });
 
   try {
     await updateClubFees(clubId, { deleteGroupId: groupId });
     return NextResponse.json({ success: true });
   } catch (error) {
-    if (error instanceof FeeSettingsError) return NextResponse.json({ error: error.message, conflicts: error.conflicts }, { status: error.status });
+    const handled = coachGroupDeleteErrorResponse(error, session.roles.includes("admin"));
+    if (handled) return handled;
     console.error("Coach group deletion error", error);
     return NextResponse.json({ error: "Грешка при изтриване" }, { status: 500 });
   }

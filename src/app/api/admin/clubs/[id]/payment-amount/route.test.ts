@@ -1,6 +1,8 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { Prisma } from "@prisma/client";
 import { PATCH } from "./route";
+import { FeeSettingsError, coachGroupHasTrainingGroupsMessage, COACH_GROUP_CHANGED_ERROR } from "@/lib/clubFees";
 const mocks = vi.hoisted(() => ({ verifyAdminToken: vi.fn(), updateClubFees: vi.fn() }));
 vi.mock("@/lib/adminAuth", () => ({ verifyAdminToken: mocks.verifyAdminToken }));
 vi.mock("@/lib/clubFees", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/clubFees")>(), updateClubFees: mocks.updateClubFees }));
@@ -19,4 +21,47 @@ it.each([[{ roles: ["member"] }, 403], [null, 401]])("rejects unauthorized acces
   mocks.verifyAdminToken.mockResolvedValue(session);
   expect((await PATCH(request(), { params: Promise.resolve({ id: "club-1" }) })).status).toBe(status);
   expect(mocks.updateClubFees).not.toHaveBeenCalled();
+});
+
+describe("coach group delete from the fee window", () => {
+  const linked = [{ id: "blue", name: "Сини" }];
+  const deleteRequest = () => new NextRequest("http://localhost/api/admin/clubs/club-1/payment-amount", {
+    method: "PATCH", headers: { cookie: "admin_session=test", "Content-Type": "application/json" },
+    body: JSON.stringify({ deleteGroupId: "group-1", assignments: {} }),
+  });
+  const context = { params: Promise.resolve({ id: "club-1" }) };
+
+  it("tells a coach to ask an administrator and gives no move list", async () => {
+    mocks.verifyAdminToken.mockResolvedValue({ roles: ["coach"] });
+    mocks.updateClubFees.mockRejectedValue(new FeeSettingsError(coachGroupHasTrainingGroupsMessage(["Сини"]), 409, [], linked));
+    const response = await PATCH(deleteRequest(), context);
+    expect(response.status).toBe(409);
+    const body = await response.json();
+    expect(body.error).toContain("Обърнете се към администратор");
+    expect(body.trainingGroups).toEqual([]);
+  });
+
+  it("gives an administrator the training groups", async () => {
+    mocks.verifyAdminToken.mockResolvedValue({ roles: ["admin"] });
+    mocks.updateClubFees.mockRejectedValue(new FeeSettingsError(coachGroupHasTrainingGroupsMessage(["Сини"]), 409, [], linked));
+    const response = await PATCH(deleteRequest(), context);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ trainingGroups: linked, error: expect.stringContaining("Преместете") });
+  });
+
+  it("returns 409 when a training group is added during the delete", async () => {
+    mocks.verifyAdminToken.mockResolvedValue({ roles: ["coach"] });
+    mocks.updateClubFees.mockRejectedValue(new Prisma.PrismaClientKnownRequestError("fk", { code: "P2003", clientVersion: "test" }));
+    const response = await PATCH(deleteRequest(), context);
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toBe(COACH_GROUP_CHANGED_ERROR);
+  });
+
+  it("returns 409 with a general retry message for a concurrent change", async () => {
+    mocks.verifyAdminToken.mockResolvedValue({ roles: ["coach"] });
+    mocks.updateClubFees.mockRejectedValue(new Prisma.PrismaClientKnownRequestError("conflict", { code: "P2034", clientVersion: "test" }));
+    const response = await PATCH(deleteRequest(), context);
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toContain("Опитайте отново");
+  });
 });

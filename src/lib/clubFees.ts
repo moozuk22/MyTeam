@@ -3,12 +3,20 @@ import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { parsePaymentAmount } from "@/lib/paymentAmount";
 import { resolveMemberFee } from "@/lib/memberFee";
-import { getTodayIsoDateInTimeZone } from "@/lib/training";
-import { removeFutureSchedule2Sessions } from "@/lib/trainingSessions";
 
 export type FeeConflict = { id: string; fullName: string; groups: { id: string; name: string; amount: string }[] };
+export function coachGroupHasTrainingGroupsMessage(names: string[]) {
+  return `Групата има свързани тренировъчни групи (${names.join(", ")}). Преместете ги в друга група или ги изтрийте, преди да изтриете тази група. Така историята на присъствията се запазва.`;
+}
+
+export function coachGroupHasTrainingGroupsCoachMessage(names: string[]) {
+  return `Групата има свързани тренировъчни групи (${names.join(", ")}). Обърнете се към администратор, за да ги премести, преди да изтриете групата.`;
+}
+export const COACH_GROUP_CHANGED_ERROR = "Групите се промениха, докато изтривахте. Затворете прозореца, отворете го отново и опитайте пак.";
+
+export type LinkedTrainingGroup = { id: string; name: string };
 export class FeeSettingsError extends Error {
-  constructor(message: string, public status = 400, public conflicts: FeeConflict[] = []) { super(message); }
+  constructor(message: string, public status = 400, public conflicts: FeeConflict[] = [], public trainingGroups: LinkedTrainingGroup[] = []) { super(message); }
 }
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new FeeSettingsError("Невалидни настройки за такси.");
@@ -50,6 +58,15 @@ export async function updateClubFees(clubId: string, input: unknown) {
     const groupIds = new Set(groups.map((g) => g.id));
     const deletedGroupId = body.deleteGroupId;
     if (deletedGroupId !== undefined && (typeof deletedGroupId !== "string" || !groupIds.has(deletedGroupId))) throw new FeeSettingsError("Coach group not found", 404);
+    if (typeof deletedGroupId === "string") {
+      // Deleting the coach group would cascade to its training groups and their history.
+      const linkedGroups = await tx.clubCustomTrainingGroup.findMany({
+        where: { clubId, coachGroupId: deletedGroupId },
+        select: { id: true, name: true },
+        orderBy: { name: "asc" },
+      });
+      if (linkedGroups.length) throw new FeeSettingsError(coachGroupHasTrainingGroupsMessage(linkedGroups.map((group) => group.name)), 409, [], linkedGroups);
+    }
     const playerIds = new Set(players.map((p) => p.id));
     const playersById = new Map(players.map((p) => [p.id, p]));
     for (const id of Object.keys(groupFees)) if (!groupIds.has(id)) throw new FeeSettingsError("Coach group not found", 404);
@@ -82,15 +99,6 @@ export async function updateClubFees(clubId: string, input: unknown) {
     });
     if (body.preview !== true) {
       if (conflicts.length) throw new FeeSettingsError("Изберете такса за състезателите в групи с различни такси.", 409, conflicts);
-      if (typeof deletedGroupId === "string") {
-        const linkedGroups = await tx.clubCustomTrainingGroup.findMany({
-          where: { clubId, coachGroupId: deletedGroupId },
-          select: { id: true },
-          orderBy: { id: "asc" },
-        });
-        const today = getTodayIsoDateInTimeZone("Europe/Sofia");
-        for (const { id } of linkedGroups) await removeFutureSchedule2Sessions(tx, clubId, id, today);
-      }
       if (body.paymentAmount !== undefined) await tx.club.update({ where: { id: clubId }, data: { defaultPaymentAmount: clubAmount } });
       for (const group of proposedGroups) if (Object.hasOwn(groupFees, group.id)) await tx.coachGroup.update({ where: { id: group.id }, data: { paymentAmount: group.paymentAmount } });
       for (const p of proposedPlayers) {

@@ -1,6 +1,9 @@
 "use client";
 
+import { Fragment, useEffect, useState } from "react";
 import { XIcon, PencilIcon } from "./members-page-icons";
+import type { LinkedTrainingGroup } from "@/lib/clubFees";
+import { CoachGroupTrainingGroupsMove } from "./CoachGroupTrainingGroupsMove";
 import { type CoachGroups } from "../_hooks/useCoachGroups";
 import { type ClubSettings } from "../_hooks/useClubSettings";
 
@@ -37,6 +40,8 @@ type CoachGroupsDialogProps = {
   isCoach: boolean;
   clubId: string;
   refreshMembersList: () => Promise<void>;
+  /** Loads the training groups again, so the schedule and lists show the new coach group. */
+  onTrainingGroupsMoved: () => void;
 };
 
 export function CoachGroupsDialog({
@@ -46,6 +51,7 @@ export function CoachGroupsDialog({
   isCoach,
   clubId,
   refreshMembersList,
+  onTrainingGroupsMoved,
 }: CoachGroupsDialogProps) {
   const {
     coachGroupsPanelOpen,
@@ -74,6 +80,15 @@ export function CoachGroupsDialog({
     setCoachGroupDeleteSaving,
   } = coachGroupManagement;
   const { setFeeAssignments, setFeeDeleteGroupId, setPaymentAmountModalOpen } = clubSettings;
+  // A delete refused because training groups still belong to the coach group.
+  const [blockedDelete, setBlockedDelete] = useState<{ coachGroupId: string; trainingGroups: LinkedTrainingGroup[] } | null>(null);
+  // The move list can be out of date after the dialog closes, so start again each time.
+  useEffect(() => {
+    if (!coachGroupsPanelOpen) setBlockedDelete(null);
+  }, [coachGroupsPanelOpen]);
+  useEffect(() => {
+    setBlockedDelete(null);
+  }, [clubId]);
   return (
     <>
       {coachGroupsPanelOpen && (isAdmin || isCoach) && (
@@ -170,8 +185,8 @@ export function CoachGroupsDialog({
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                   {coachGroups.map((group) => (
+                    <Fragment key={group.id}>
                     <div
-                      key={group.id}
                       style={{
                         display: "flex",
                         alignItems: "center",
@@ -306,6 +321,10 @@ export function CoachGroupsDialog({
                                     );
                                     if (!response.ok) {
                                       const data = await response.json().catch(() => ({}));
+                                      if (response.status === 409 && Array.isArray(data.trainingGroups) && data.trainingGroups.length) {
+                                        setBlockedDelete({ coachGroupId: group.id, trainingGroups: data.trainingGroups });
+                                        setCoachGroupDeleteId(null);
+                                      }
                                       if (response.status === 409 && data.conflicts?.length) {
                                         setFeeAssignments(undefined);
                                         setFeeDeleteGroupId(group.id);
@@ -314,6 +333,7 @@ export function CoachGroupsDialog({
                                       throw new Error(data.error ?? "Грешка при изтриване");
                                     }
                                     setCoachGroupDeleteId(null);
+                                    setBlockedDelete(null);
                                     void loadCoachGroups();
                                     void refreshMembersList();
                                   } catch (err) {
@@ -363,6 +383,23 @@ export function CoachGroupsDialog({
                         </>
                       )}
                     </div>
+                    {isAdmin && blockedDelete?.coachGroupId === group.id && (
+                      <CoachGroupTrainingGroupsMove
+                        clubId={clubId}
+                        coachGroupId={group.id}
+                        coachGroups={coachGroups}
+                        trainingGroups={blockedDelete.trainingGroups}
+                        onMoved={(trainingGroupId) => {
+                          setCoachGroupCreateError("");
+                          onTrainingGroupsMoved();
+                          setBlockedDelete((previous) => previous && {
+                            ...previous,
+                            trainingGroups: previous.trainingGroups.filter((item) => item.id !== trainingGroupId),
+                          });
+                        }}
+                      />
+                    )}
+                    </Fragment>
                   ))}
                 </div>
               )}

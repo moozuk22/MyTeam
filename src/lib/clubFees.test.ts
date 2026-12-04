@@ -76,15 +76,25 @@ it("returns the saved revision so another assignment can be saved without reopen
   await expect(updateClubFees("club", { expectedRevision: saved.revision, assignments: { p: ["a"] } })).resolves.toBeDefined();
 });
 
-it("cleans up linked Schedule 2 occurrences before deleting their coach group", async () => {
-  tx.clubCustomTrainingGroup.findMany.mockResolvedValue([{ id: "custom" }]);
-  await updateClubFees("club", { deleteGroupId: "a" });
+it("refuses to delete a coach group that still has training groups and keeps their history", async () => {
+  tx.clubCustomTrainingGroup.findMany.mockResolvedValue([{ id: "blue", name: "Сини" }, { id: "red", name: "Червени" }]);
+  await expect(updateClubFees("club", { deleteGroupId: "a" })).rejects.toMatchObject({
+    status: 409, conflicts: [], message: expect.stringContaining("Сини, Червени"),
+    trainingGroups: [{ id: "blue", name: "Сини" }, { id: "red", name: "Червени" }],
+  });
   expect(tx.clubCustomTrainingGroup.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { clubId: "club", coachGroupId: "a" } }));
-  const scope = { clubId: "club", scopeKey: { startsWith: "custom_group:custom:session:" }, trainingDate: { gte: expect.any(Date) } };
-  expect(tx.trainingSession.updateMany).toHaveBeenCalledWith(expect.objectContaining({
-    where: expect.objectContaining(scope), data: { status: "cancelled", removedFromSchedule: true },
-  }));
-  expect(tx.limitedTrainingEvent.deleteMany).toHaveBeenCalledWith({ where: scope });
-  expect(tx.$queryRaw.mock.invocationCallOrder[1]).toBeLessThan(tx.limitedTrainingEvent.deleteMany.mock.invocationCallOrder[0]);
-  expect(tx.limitedTrainingEvent.deleteMany.mock.invocationCallOrder[0]).toBeLessThan(tx.coachGroup.delete.mock.invocationCallOrder[0]);
+  expect(tx.trainingSession.updateMany).not.toHaveBeenCalled();
+  expect(tx.limitedTrainingEvent.deleteMany).not.toHaveBeenCalled();
+  expect(tx.player.update).not.toHaveBeenCalled();
+  expect(tx.coachGroup.delete).not.toHaveBeenCalled();
+});
+
+it("refuses the delete in a preview too, so the dialog shows the reason first", async () => {
+  tx.clubCustomTrainingGroup.findMany.mockResolvedValue([{ id: "blue", name: "Сини" }]);
+  await expect(updateClubFees("club", { preview: true, deleteGroupId: "a" })).rejects.toMatchObject({ status: 409 });
+});
+
+it("still deletes a coach group without training groups", async () => {
+  await updateClubFees("club", { deleteGroupId: "a" });
+  expect(tx.coachGroup.delete).toHaveBeenCalledWith({ where: { id: "a" } });
 });

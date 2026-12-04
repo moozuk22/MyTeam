@@ -1,0 +1,29 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it } from "vitest";
+import { CoachGroupTrainingGroupsMove, trainingGroupMoveBody } from "./CoachGroupTrainingGroupsMove";
+
+const coachGroups = [{ id: "old", name: "Иван" }, { id: "new", name: "Мария" }];
+const render = (trainingGroups: { id: string; name: string }[]) => renderToStaticMarkup(
+  <CoachGroupTrainingGroupsMove clubId="club" coachGroupId="old" coachGroups={coachGroups} trainingGroups={trainingGroups} onMoved={() => {}} />,
+);
+
+it("offers the other coach groups and the club level, not the group that is deleted", () => {
+  const html = render([{ id: "blue", name: "Сини" }]);
+  expect(html).toContain("Сини");
+  expect(html).toContain("Без група за треньори (на ниво клуб)");
+  expect(html).toContain(">Мария</option>");
+  expect(html).not.toContain(">Иван</option>");
+  expect(html).toContain('for="move-training-group-blue"');
+  expect(html).toContain("историята на присъствията остават");
+});
+
+it("tells the admin that the coach group can be deleted when all training groups moved", () => {
+  const html = render([]);
+  expect(html).toContain("Сега можете да изтриете групата");
+  expect(html).not.toContain("<select");
+});
+
+it("sends the coach group that the panel shows, so an old panel cannot undo another move", () => {
+  expect(trainingGroupMoveBody("club", "old")).toEqual({ coachGroupId: null, fromCoachGroupId: "old" });
+  expect(trainingGroupMoveBody("new", "old")).toEqual({ coachGroupId: "new", fromCoachGroupId: "old" });
+});

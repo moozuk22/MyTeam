@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyAdminToken } from "@/lib/adminAuth";
 import { FeeSettingsError, updateClubFees } from "@/lib/clubFees";
+import { coachGroupDeleteErrorResponse } from "@/lib/coachGroupDeleteResponse";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 async function handle(request: NextRequest, params: Promise<{ id: string }>, preview: boolean) {
@@ -8,11 +9,16 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, pre
   const session = token ? await verifyAdminToken(token) : null;
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!session.roles.some((role) => role === "admin" || role === "coach")) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  let deletesCoachGroup = false;
   try {
     const { id } = await params;
     const body = preview ? { preview: true } : await request.json();
+    deletesCoachGroup = Boolean(body && typeof body === "object" && (body as { deleteGroupId?: unknown }).deleteGroupId);
     return NextResponse.json(await updateClubFees(id, body));
   } catch (error) {
+    // The fee window also deletes a coach group, so it uses the same errors as the coach-groups DELETE route.
+    const handled = deletesCoachGroup ? coachGroupDeleteErrorResponse(error, session.roles.includes("admin")) : null;
+    if (handled) return handled;
     if (error instanceof FeeSettingsError) return NextResponse.json({ error: error.message, conflicts: error.conflicts }, { status: error.status });
     if (error instanceof SyntaxError) return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
     console.error("Fee settings error", error);
