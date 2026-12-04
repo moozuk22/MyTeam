@@ -39,7 +39,7 @@ it('creates shared categories without a type and scopes renames by club', async 
 
 it('reports exact decimal totals per currency and separates debt from period filters', async () => {
  tx.club.findUnique.mockResolvedValue({ financeStartedAt:new Date('2026-10-29'),paymentWorkflow:'calendar_month',defaultPaymentAmount:'40',billingStatus:'active' });
- tx.player.findMany.mockResolvedValue([{ id:'p',createdAt:new Date('2020-01-01'),status:'overdue',images:[{imageUrl:'https://example.com/other.jpg',isAdminView:false},{imageUrl:'https://example.com/admin.jpg',isAdminView:true}],fullName:'Player',paymentAmount:'0',firstBillingMonth:new Date('2026-01-01'),remainingTrainingCredits:0,paymentLogs:[],paymentWaivers:[] }]);
+ tx.player.findMany.mockResolvedValue([{ id:'p',createdAt:new Date('2020-01-01'),status:'overdue',images:[{imageUrl:'https://example.com/other.jpg',isAdminView:false},{imageUrl:'https://example.com/admin.jpg',isAdminView:true}],fullName:'Player',paymentAmount:'0',coachGroups:[{id:'coach',name:'Coach',paymentAmount:null}],customTrainingGroups:[{group:{id:'group',name:'Group',coachGroupId:'coach'}}],firstBillingMonth:new Date('2026-01-01'),remainingTrainingCredits:0,paymentLogs:[],paymentWaivers:[] }]);
  tx.clubFinanceCategory.findMany.mockResolvedValue([]);
  tx.clubFinanceEntry.findMany.mockResolvedValue([]);
  tx.clubFinanceEntry.count.mockResolvedValue(0);
@@ -55,6 +55,9 @@ it('reports exact decimal totals per currency and separates debt from period fil
   {kind:'expense',categoryId:category,currency:'EUR',amount:'0.10'},
   {kind:'revenue',categoryId:category,currency:'USD',amount:'10.00'},
  ]);
+ expect(result.debts[0].coaches).toEqual([{id:'coach',name:'Coach'}]);
+ expect(result.debts[0].groups).toEqual([{id:'group',name:'Group',coachGroupId:'coach'}]);
+ expect(tx.player.findMany).toHaveBeenCalledWith(expect.objectContaining({select:expect.objectContaining({customTrainingGroups:expect.objectContaining({where:{group:{clubId:club}}})})}));
  expect(result.debts[0].periods).toContain('2026-01');
  expect(result.debts[0].avatarUrl).toBe('https://example.com/admin.jpg');
  expect(tx.player.findMany).toHaveBeenCalledWith(expect.objectContaining({select:expect.objectContaining({images:{select:{imageUrl:true,isAdminView:true}}})}));

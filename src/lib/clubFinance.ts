@@ -5,6 +5,7 @@ import { prisma } from './db';
 import { financeDateKey, financeDayStart, financePeriod, financePeriodLabel, FinanceError, playerDebt } from './clubFinanceDomain';
 import { calculatorAccess } from './calculatorSubscriptions';
 import { parsePaymentAmount } from './paymentAmount';
+type FinanceDebt = ReturnType<typeof playerDebt> & { avatarUrl: string | null; amount: string | null; coaches?: {id:string;name:string}[]; groups?: {id:string;name:string;coachGroupId:string|null}[] };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function financeId(value: unknown): string {
   if (typeof value !== 'string' || !uuid.test(value)) throw new FinanceError('Невалиден идентификатор.');
@@ -84,7 +85,7 @@ export async function getClubFinance(clubId: string, params: URLSearchParams) {
       duesOnly ? Promise.resolve([]) : tx.clubFinanceEntry.groupBy({ by: ['kind','currency','categoryId'], where, _sum: { amount: true } }),
       duesOnly ? Promise.resolve([]) : tx.clubFinanceEntry.findMany({ where: listWhere, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }], skip: (page-1)*20, take: 20, include: { category: { select: { name: true, isMembership: true } } } }),
       duesOnly ? Promise.resolve(0) : tx.clubFinanceEntry.count({ where: listWhere }),
-      tx.player.findMany({ where: { clubId, isActive: true, status: { in: ['warning','overdue'] } }, select: { id: true, createdAt: true, status: true, fullName: true, images: { select: { imageUrl: true, isAdminView: true } }, firstBillingMonth: true, remainingTrainingCredits: true, paymentAmount: true, feeExempt: true, billingCoachGroupId: true, coachGroups: { select: { id: true, name: true, paymentAmount: true } }, paymentLogs: { select: { paidFor: true } }, paymentWaivers: { select: { waivedFor: true } } } }),
+      tx.player.findMany({ where: { clubId, isActive: true, status: { in: ['warning','overdue'] } }, select: { id: true, createdAt: true, status: true, fullName: true, images: { select: { imageUrl: true, isAdminView: true } }, firstBillingMonth: true, remainingTrainingCredits: true, paymentAmount: true, feeExempt: true, customTrainingGroups: { where: { group: { clubId } }, select: { group: { select: { id: true, name: true, coachGroupId: true } } } }, billingCoachGroupId: true, coachGroups: { select: { id: true, name: true, paymentAmount: true } }, paymentLogs: { select: { paidFor: true } }, paymentWaivers: { select: { waivedFor: true } } } }),
     ]);
     const currencies = new Map<string, { revenue: Prisma.Decimal; expense: Prisma.Decimal }>();
     currencies.set('EUR', { revenue: new Prisma.Decimal(0), expense: new Prisma.Decimal(0) });
@@ -102,10 +103,13 @@ export async function getClubFinance(clubId: string, params: URLSearchParams) {
       const avatarUrl = !imagePath ? null : imagePath.startsWith('http')
         ? applyCloudinaryTransformToUrl(imagePath, transform)
         : cloudName ? buildCloudinaryUrlFromUploadPath(imagePath, cloudName, transform) : null;
-      return { ...playerDebt(p,club.paymentWorkflow,club.defaultPaymentAmount,debtAt,club), avatarUrl };
+      return { ...playerDebt(p,club.paymentWorkflow,club.defaultPaymentAmount,debtAt,club), avatarUrl,
+        coaches: (p.coachGroups ?? []).map(group => ({id:group.id,name:group.name})),
+        groups: (p.customTrainingGroups ?? []).map(member => member.group),
+      };
     }).filter(p => p.periods.length);
     let outstanding = new Prisma.Decimal(0);
-    const debts = debt.map(p => { const amount = p.fee === null ? null : new Prisma.Decimal(p.fee).mul(p.periods.length); if (amount) outstanding = outstanding.add(amount); return { ...p, amount: amount?.toFixed(2) ?? null }; });
+    const debts: FinanceDebt[] = debt.map(p => { const amount = p.fee === null ? null : new Prisma.Decimal(p.fee).mul(p.periods.length); if (amount) outstanding = outstanding.add(amount); return { ...p, amount: amount?.toFixed(2) ?? null }; });
     return { month, page, count, startedAt: club.financeStartedAt.toISOString(), categories,
       totals: [...currencies].map(([currency,s]) => ({ currency, revenue: s.revenue.toFixed(2), expense: s.expense.toFixed(2), balance: s.revenue.sub(s.expense).toFixed(2) })),
       subtotals: totals.map(r => ({ kind: r.kind, categoryId: r.categoryId, currency: r.currency, amount: r._sum.amount?.toFixed(2) ?? '0.00' })),

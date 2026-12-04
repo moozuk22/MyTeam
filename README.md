@@ -80,3 +80,9 @@ For events of type `competition` (Състезание), coaches can choose unre
 Reservations use a match row lock, a unique match/player constraint and sequence ordering. Capacity edits reconcile the queue and attendance in the same transaction; removing the limit clears reservations and restores unrestricted attendance. Moving the event to another team removes ineligible reservations. Match/player deletion cascades to reservation records. Existing events keep unrestricted attendance.
 
 Competition signup announcements, promotion, demotion, team-change removal and event cancellation use separate member notification types. Coaches receive signup/cancellation notifications scoped to the event’s coach group. Notifications and existing member/attendance SSE events run after a successful write; retries do not duplicate signup notifications. Apply migration `20261204120000_competition_registrations` before running the new application version.
+
+В пълния списък „Задължения към клуба“ търсенето по име може да се комбинира с филтри по треньор и негова персонализирана група. Показват се треньорите и групите със състезатели в списъка със задължения. Групата е недостъпна без избран треньор и се изчиства при смяна на треньора.
+
+Бутонът „По треньори и групи“ отваря отделен изглед на задълженията: само един треньор може да е разгънат, а няколко негови персонализирани групи могат да останат отворени. Състезателите без треньор или група са в отделни секции; състезател с няколко назначения се показва във всяка съответна секция.
+
+В профила на състезателя събитията за един ден имат отделни раздели с вид, час и име. Разделите използват цветовете от треньорския график; тренировките и събитията се отварят поотделно.

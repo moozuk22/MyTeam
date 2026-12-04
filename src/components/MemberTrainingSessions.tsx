@@ -5,7 +5,7 @@ import type { TrainingSessionItem } from "@/app/member/[cardCode]/_types/member-
 import { MemberTrainingFieldPreview } from "./MemberTrainingFieldPreview";
 
 type Session = Omit<TrainingSessionItem, "scopeKey"> & { scopeKey?: string };
-export default function MemberTrainingSessions({ sessions, date, cardCode, onUpdated, attendanceEnabled = true }: { sessions: Session[]; date?: string; cardCode: string; onUpdated: () => Promise<unknown>; attendanceEnabled?: boolean }) {
+export default function MemberTrainingSessions({ sessions, date, cardCode, onUpdated, attendanceEnabled = true, visibleSessionIndex }: { sessions: Session[]; date?: string; cardCode: string; onUpdated: () => Promise<unknown>; attendanceEnabled?: boolean; visibleSessionIndex?: number }) {
   const [saving, setSaving] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [reason, setReason] = useState("sick");
@@ -34,7 +34,7 @@ export default function MemberTrainingSessions({ sessions, date, cardCode, onUpd
   }
   return <div>
     {date && <p className="member-training-session-date">{new Date(`${date}T12:00:00Z`).toLocaleDateString("bg-BG", { weekday: "long", day: "2-digit", month: "long", timeZone: "Europe/Sofia" })}</p>}
-    {sessions.map((session) => <section key={session.id ?? session.scopeKey} className="training-attendance-info-card">
+    {sessions.filter((_,index) => visibleSessionIndex === undefined || index === visibleSessionIndex).map((session) => <section key={session.id ?? session.scopeKey} className="training-attendance-info-card">
       {(session.groupName || session.trainingTime || session.trainingDurationMinutes != null) && (
         <header className="member-training-session-header">
           {session.groupName && <h3>{session.groupName}</h3>}
