@@ -671,8 +671,8 @@
 
 /* Keep debt controls consistent across browsers without native arrow tracks. */
 .debtFilters select { appearance:none; padding-right:36px; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%239ca898' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 12px center; }
-.debtsDialog,.debtsDialogList { scrollbar-width:none; }
-.debtsDialog::-webkit-scrollbar,.debtsDialogList::-webkit-scrollbar { display:none; width:0; height:0; }
+/* Debt content has no categoryList scroll container; scroll the dialog itself. */
+.categoriesDialog.debtsDialog[open] { display:block; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:#435241 transparent; }
 .debtExpansion { display:grid; grid-template-rows:0fr; opacity:0; transition:grid-template-rows .26s ease,opacity .2s ease; }
 .debtExpansion[data-open="true"] { grid-template-rows:1fr; opacity:1; }
 .debtExpansion>div { min-height:0; overflow:hidden; }
