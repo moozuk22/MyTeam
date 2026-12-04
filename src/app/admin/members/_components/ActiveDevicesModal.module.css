@@ -42,3 +42,9 @@
   .row { gap: 10px; }
   .description { margin-bottom: 12px; }
 }
+
+.sections { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; flex-shrink: 0; }
+.content { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.content > .list { overflow: visible; flex-shrink: 0; }
+.content > .description, .toolbar, .filters { flex-shrink: 0; }
+.toolbar > span { min-width: 100px; }
