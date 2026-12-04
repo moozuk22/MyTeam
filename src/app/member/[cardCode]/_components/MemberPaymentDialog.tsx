@@ -181,7 +181,7 @@ export function MemberPaymentDialog({
             ) : (
               <>
                 <div className="pm-header">
-                  <div className="pm-title-icon">⚽</div>
+                  <div className="pm-title-icon" aria-hidden="true">{/волей|volley|voley/i.test(member.clubSports ?? "") ? "🏐" : "⚽"}</div>
                   <div>
                     <h2 className="pm-title">
                       {paymentModalMode === "delete"
