@@ -659,12 +659,22 @@
 .debtCoach { min-width:0; border:1px solid #344032; border-radius:12px; overflow:hidden; }
 .debtCoach h3 { margin:0; font-size:14px; }
 .debtCoach h3 button { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:52px; padding:14px; border:0; border-radius:0; background:#1b241a; color:#e4ecdf; text-align:left; font:inherit; cursor:pointer; }
-.debtCoach h3 button>span,.debtGroup summary>span { min-width:0; overflow-wrap:anywhere; }
+.debtCoach h3 button>span,.debtGroup h4 button>span { min-width:0; overflow-wrap:anywhere; }
 .debtCoach small { display:block; margin-top:4px; color:#9ca898; font-size:12px; font-weight:normal; }
 .debtCoach svg { flex-shrink:0; }
 .debtGroup { margin:10px; border:1px solid #344032; border-radius:8px; }
-.debtGroup summary { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:48px; padding:12px; color:#cfd9c9; cursor:pointer; list-style:none; font-size:13px; }
-.debtGroup summary::-webkit-details-marker { display:none; }
-.debtGroup[open]>summary>svg { transform:rotate(180deg); }
+.debtGroup h4 button { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:48px; padding:12px; color:#cfd9c9; cursor:pointer; font:inherit; font-size:13px; text-align:left; width:100%; border:0; background:transparent; }
+.debtGroup h4 { margin:0; }
+.debtGroup h4 button[aria-expanded="true"]>svg { transform:rotate(180deg); }
 .debtGroup .debtList { padding:0 10px 8px; }
-.debtCoach h3 button:focus-visible,.debtGroup summary:focus-visible { outline:2px solid #32cd32; outline-offset:-3px; }
+.debtCoach h3 button:focus-visible,.debtGroup h4 button:focus-visible { outline:2px solid #32cd32; outline-offset:-3px; }
+
+/* Keep debt controls consistent across browsers without native arrow tracks. */
+.debtFilters select { appearance:none; padding-right:36px; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%239ca898' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 12px center; }
+.debtsDialog,.debtsDialogList { scrollbar-width:none; }
+.debtsDialog::-webkit-scrollbar,.debtsDialogList::-webkit-scrollbar { display:none; width:0; height:0; }
+.debtExpansion { display:grid; grid-template-rows:0fr; opacity:0; transition:grid-template-rows .26s ease,opacity .2s ease; }
+.debtExpansion[data-open="true"] { grid-template-rows:1fr; opacity:1; }
+.debtExpansion>div { min-height:0; overflow:hidden; }
+.debtCoach svg { transition:transform .26s ease; }
+@media(prefers-reduced-motion:reduce) { .debtExpansion,.debtCoach svg { transition:none; } }

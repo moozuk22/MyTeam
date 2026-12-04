@@ -32,15 +32,25 @@ export function groupFinanceDebts(debts: Debt[]) {
 
 export default function FinanceDebtGroups({debts,renderDebt}:{debts:Debt[];renderDebt:(debt:Debt)=>ReactNode}) {
   const [openCoach,setOpenCoach] = useState<string | null>(null);
+  const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set());
   const prefix = useId();
   return <div className={styles.debtCoachList}>{groupFinanceDebts(debts).map(coach => {
     const open = openCoach === coach.id;
     return <section className={styles.debtCoach} key={coach.id}>
       <h3><button type="button" aria-expanded={open} aria-controls={`${prefix}-${coach.id}`} onClick={() => setOpenCoach(open ? null : coach.id)}><span>{coach.name}<small>{coach.debts.length} състезатели</small></span><ChevronDown size={18} aria-hidden="true" style={{transform:open?'rotate(180deg)':undefined}} /></button></h3>
-      <div id={`${prefix}-${coach.id}`} hidden={!open}>{coach.groups.map(group => <details className={styles.debtGroup} key={group.id}>
-        <summary><span>{group.name}<small>{group.debts.length} състезатели</small></span><ChevronDown size={16} aria-hidden="true" /></summary>
-        <ul className={styles.debtList}>{group.debts.map(renderDebt)}</ul>
-      </details>)}</div>
+      <div id={`${prefix}-${coach.id}`} className={styles.debtExpansion} data-open={open} inert={!open} aria-hidden={!open}><div>{coach.groups.map(group => {
+        const key = JSON.stringify([coach.id, group.id]);
+        const groupOpen = openGroups.has(key);
+        const groupId = `${prefix}-${coach.id}-${group.id}`;
+        return <section className={styles.debtGroup} key={group.id}>
+          <h4><button type="button" aria-expanded={groupOpen} aria-controls={groupId} onClick={() => setOpenGroups(current => {
+            const next = new Set(current);
+            if (next.has(key)) next.delete(key); else next.add(key);
+            return next;
+          })}><span>{group.name}<small>{group.debts.length} състезатели</small></span><ChevronDown size={16} aria-hidden="true" /></button></h4>
+          <div id={groupId} className={styles.debtExpansion} data-open={groupOpen} inert={!groupOpen} aria-hidden={!groupOpen}><div><ul className={styles.debtList}>{group.debts.map(renderDebt)}</ul></div></div>
+        </section>;
+      })}</div></div>
     </section>;
   })}</div>;
 }
