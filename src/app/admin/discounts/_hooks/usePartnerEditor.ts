@@ -43,6 +43,9 @@ export function usePartnerEditor({ setSaving, fetchData }: Options) {
       if (res.ok) {
         setEditingPartner(null);
         fetchData();
+      } else {
+        const data = await res.json();
+        await dialogs.alert(data.error || "Грешка при записване на партньора.");
       }
     } catch (error) {
       console.error("Save partner error:", error);

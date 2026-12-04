@@ -7,6 +7,9 @@ export interface PartnerDiscount {
   code: string | null;
   validUntil: string | null;
   storeUrl: string | null;
+  phoneNumber?: string | null;
+  callButtonText?: string | null;
+  storeButtonText?: string | null;
   terms: string[];
   themeColor: string | null;
 }

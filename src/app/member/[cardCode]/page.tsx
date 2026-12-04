@@ -122,6 +122,9 @@ export default function MemberCardPage({
     badgeText: string | null;
     code: string | null;
     storeUrl: string | null;
+    phoneNumber?: string | null;
+    callButtonText?: string | null;
+    storeButtonText?: string | null;
     terms: string[];
     themeColor?: string | null;
     validUntil?: string | null;

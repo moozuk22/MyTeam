@@ -334,6 +334,30 @@ export function PartnerEditorDialog({
             </div>
 
             <div className="form-group">
+              <label className="form-label" htmlFor="partner-storeButtonText">Текст на бутона за уебсайт (незадължително)</label>
+              <input id="partner-storeButtonText" type="text" className="form-input" maxLength={80}
+                value={editingPartner.storeButtonText || ""}
+                onChange={(e) => setEditingPartner({ ...editingPartner, storeButtonText: e.target.value || null })}
+                placeholder="Пазарувай онлайн" />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="partner-phoneNumber">Телефонен номер (незадължително)</label>
+              <input id="partner-phoneNumber" type="tel" className="form-input" maxLength={40}
+                value={editingPartner.phoneNumber || ""}
+                onChange={(e) => setEditingPartner({ ...editingPartner, phoneNumber: e.target.value || null })}
+                placeholder="+359 888 123 456" />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="partner-callButtonText">Текст на бутона за обаждане (незадължително)</label>
+              <input id="partner-callButtonText" type="text" className="form-input" maxLength={80}
+                value={editingPartner.callButtonText || ""}
+                onChange={(e) => setEditingPartner({ ...editingPartner, callButtonText: e.target.value || null })}
+                placeholder="Обади се" />
+            </div>
+
+            <div className="form-group">
               <label className="form-label">Цвят на темата</label>
               <div
                 style={{
