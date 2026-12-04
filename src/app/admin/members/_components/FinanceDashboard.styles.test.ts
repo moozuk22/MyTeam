@@ -73,3 +73,8 @@ it('gives colored history rows breathing room only on phones', () => {
  expect(mobile).toMatch(/\.tableWrap tr\[style\]\s*\{[^}]*margin:10px 0;[^}]*padding:14px 12px 14px 16px;[^}]*border-radius:12px;/);
  expect(mobile).toMatch(/\.tableWrap tr\[style\] \.tag\s*\{[^}]*border-color:#ffffff24;/);
 });
+
+it('keeps debt dialogs scrollable independently of category list containment', () => {
+ expect(css).toMatch(/\.categoriesDialog\.debtsDialog\[open\]\s*\{[^}]*display:block;[^}]*overflow-y:auto;[^}]*scrollbar-width:thin;/);
+ expect(css).not.toMatch(/\.debtsDialog[^{}]*\{[^}]*scrollbar-width:none;/);
+});
