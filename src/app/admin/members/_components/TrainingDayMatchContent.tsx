@@ -1,6 +1,7 @@
 "use client";
 
 import { TimeInput } from "@/components/TimeInput";
+import CompetitionCapacityFields from "@/components/CompetitionCapacityFields";
 import MatchExtraFields from "@/components/MatchExtraFields";
 import { matchCategoryLabel } from "@/lib/matchCategory";
 
@@ -74,6 +75,7 @@ export function TrainingDayMatchContent({
       : null;
   return dayDetailsMatchEditOpen ? (
     <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+      {dayDetailsActiveMatch.eventType === "competition" && <CompetitionCapacityFields value={dayDetailsMatchEditForm.maxSpots ?? ""} disabled={dayDetailsMatchSaving} onChange={(maxSpots) => setDayDetailsMatchEditForm((form) => ({ ...form, maxSpots }))} />}
       <div className="amp-edit-field">
         <span className="amp-lbl">Дата</span>
         <DateInput
@@ -420,6 +422,7 @@ export function TrainingDayMatchContent({
               awayScore: dayDetailsActiveMatch.awayScore,
             };
             setDayDetailsMatchEditForm({
+              maxSpots: dayDetailsActiveMatch.maxSpots == null ? "" : String(dayDetailsActiveMatch.maxSpots),
               description: dayDetailsActiveMatch.description ?? "",
               category: dayDetailsActiveMatch.category ?? "",
               opponent: dayDetailsActiveMatch.opponent,

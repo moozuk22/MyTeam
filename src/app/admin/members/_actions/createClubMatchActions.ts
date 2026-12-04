@@ -139,6 +139,7 @@ export function createClubMatchActions({
           method: existingId ? "PATCH" : "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            maxSpots: matchEventType === "competition" && details.maxSpots ? Number(details.maxSpots) : null,
             description: details.description ?? "",
             category: details.category,
             eventType: matchEventType,

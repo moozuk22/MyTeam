@@ -731,13 +731,19 @@ export default function MemberCardPage({
     }
   };
 
+  const memberMatchesRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => memberMatchesRequest.current?.abort(), [normalizedCardCode]);
   const fetchMemberMatches = async () => {
+    memberMatchesRequest.current?.abort();
+    const controller = new AbortController();
+    memberMatchesRequest.current = controller;
     try {
       const res = await fetch(`/api/members/${normalizedCardCode}/matches`, {
-        cache: "no-store",
+        cache: "no-store", signal: controller.signal,
       });
       if (res.ok) {
         const data = (await res.json()) as { matches?: MemberMatch[] };
+        if (controller.signal.aborted) return;
         setMemberMatches(data.matches ?? []);
         setMatchDetailsMatch((current) =>
           current
@@ -857,6 +863,13 @@ export default function MemberCardPage({
     }
 
     const source = new EventSource(`/api/members/${normalizedCardCode}/events`);
+    let trainingRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+    let reconnect = false;
+    const refreshTraining = () => {
+      clearTimeout(trainingRefreshTimer);
+      trainingRefreshTimer = setTimeout(() => void Promise.all([fetchTrainingDays(), fetchMemberMatches()]), 300);
+    };
+    source.onopen = () => { if (reconnect) { reconnect = false; refreshTraining(); } };
 
     source.onmessage = (event) => {
       let payload: unknown;
@@ -889,7 +902,7 @@ export default function MemberCardPage({
       }
 
       if (type === "training-updated") {
-        void Promise.all([fetchTrainingDays(), fetchMemberMatches()]);
+        refreshTraining();
       }
 
       if (type === "notification-created") {
@@ -898,10 +911,11 @@ export default function MemberCardPage({
     };
 
     source.onerror = () => {
-      // Let browser auto-reconnect.
+      reconnect = true;
     };
 
     return () => {
+      clearTimeout(trainingRefreshTimer);
       source.close();
     };
   }, [normalizedCardCode, notificationInbox]);

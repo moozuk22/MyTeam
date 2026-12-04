@@ -1,5 +1,6 @@
 "use client";
 
+import CompetitionRegistrationControl from "@/components/CompetitionRegistrationControl";
 import MatchAttendanceControl from "@/components/MatchAttendanceControl";
 import MemberMatchExtraDetails from "@/components/MemberMatchExtraDetails";
 
@@ -64,7 +65,7 @@ export function MemberTrainingMatchDetails({
               </div>
             )}
           </div>
-          {match.attendanceEnabled && (
+          {match.maxSpots != null ? <CompetitionRegistrationControl key={match.id} match={match} cardCode={normalizedCardCode} onSaved={fetchMemberMatches} /> : match.attendanceEnabled && (
             <MatchAttendanceControl
               attendance={match}
               endpoint={`/api/members/${normalizedCardCode}/matches/${match.id}/attendance`}

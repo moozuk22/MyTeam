@@ -1,4 +1,5 @@
 "use client";
+import CompetitionRegistrationControl from "@/components/CompetitionRegistrationControl";
 import MemberMatchExtraDetails from "@/components/MemberMatchExtraDetails";
 
 import { X as XIcon } from "lucide-react";
@@ -6,6 +7,11 @@ import { matchEventTypeLabel } from "@/lib/matchEventType";
 import MatchAttendanceControl from "@/components/MatchAttendanceControl";
 
 export interface MemberMatchDetails {
+  maxSpots?: number | null;
+  isRegistered?: boolean;
+  isConfirmed?: boolean;
+  waitlistPosition?: number | null;
+  spotsRemaining?: number;
   description?: string;
   category?: string | null;
   eventType?: string;
@@ -90,7 +96,7 @@ export default function MemberMatchDetailsModal({ match, matches, cardCode, onSe
             </div>
           )}
         </div>
-        {match.attendanceEnabled && <MatchAttendanceControl key={match.id} attendance={match} endpoint={`/api/members/${cardCode}/matches/${match.id}/attendance`} onSaved={onSaved} />}
+        {match.maxSpots != null ? <CompetitionRegistrationControl key={match.id} match={match} cardCode={cardCode} onSaved={onSaved} /> : match.attendanceEnabled && <MatchAttendanceControl key={match.id} attendance={match} endpoint={`/api/members/${cardCode}/matches/${match.id}/attendance`} onSaved={onSaved} />}
       </div>
     </div>
   );

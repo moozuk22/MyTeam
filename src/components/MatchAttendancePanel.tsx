@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { MATCH_ABSENCE_REASONS, type MatchAttendance } from "@/lib/matchAttendanceRules";
 import "@/components/matchAttendance.css";
+import FinanceSkeleton from "@/app/admin/members/_components/FinanceSkeleton";
 
-type Roster = { enabled: boolean; players: (MatchAttendance & { id: string; fullName: string; teamGroup: number | null })[] };
+type Roster = { enabled: boolean; maxSpots?: number | null; players: (MatchAttendance & { id: string; registrationPosition?: number; fullName: string; teamGroup: number | null })[] };
 export default function MatchAttendancePanel({ clubId, matchId }: { clubId: string; matchId: string }) {
   const [roster, setRoster] = useState<Roster | null>(null);
   const [error, setError] = useState("");
@@ -12,11 +13,17 @@ export default function MatchAttendancePanel({ clubId, matchId }: { clubId: stri
   const [savingPlayerId, setSavingPlayerId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState("");
   const playersBodyId = useId();
+  const requestRef = useRef<AbortController | null>(null);
   const endpoint = "/api/admin/clubs/" + encodeURIComponent(clubId) + "/matches/" + encodeURIComponent(matchId) + "/attendance";
   async function refresh() {
-    const response = await fetch(endpoint, { cache: "no-store" });
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
+    const response = await fetch(endpoint, { cache: "no-store", signal: controller.signal });
     if (!response.ok) throw new Error("Неуспешно зареждане на присъствието.");
-    setRoster(await response.json());
+    const data = await response.json();
+    if (controller.signal.aborted) return;
+    setRoster(data);
     setError("");
   }
   async function toggleAttendance(player: Roster["players"][number]) {
@@ -38,23 +45,31 @@ export default function MatchAttendancePanel({ clubId, matchId }: { clubId: stri
   useEffect(() => {
     let active = true;
     let generation = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let reconnect = false;
     async function load() {
       const current = ++generation;
+      requestRef.current?.abort();
+      const controller = new AbortController();
+      requestRef.current = controller;
       try {
-        const response = await fetch(endpoint, { cache: "no-store" });
+        const response = await fetch(endpoint, { cache: "no-store", signal: controller.signal });
         if (!response.ok) throw new Error("Неуспешно зареждане на присъствието.");
         const data = await response.json() as Roster;
-        if (active && current === generation) { setRoster(data); setError(""); }
-      } catch (error) { if (active) setError(error instanceof Error ? error.message : "Грешка при зареждане."); }
+        if (active && !controller.signal.aborted && current === generation) { setRoster(data); setError(""); }
+      } catch (error) { if (active && !controller.signal.aborted) setError(error instanceof Error ? error.message : "Грешка при зареждане."); }
     }
     void load();
     const stream = new EventSource("/api/admin/clubs/" + encodeURIComponent(clubId) + "/training-attendance/stream");
-    stream.addEventListener("attendance-update", load);
+    const scheduleLoad = () => { clearTimeout(timer); timer = setTimeout(() => void load(), 300); };
+    stream.addEventListener("attendance-update", scheduleLoad);
+    stream.onerror = () => { reconnect = true; };
+    stream.onopen = () => { if (reconnect) { reconnect = false; scheduleLoad(); } };
     window.addEventListener("focus", load);
-    return () => { active = false; stream.close(); window.removeEventListener("focus", load); };
+    return () => { active = false; clearTimeout(timer); requestRef.current?.abort(); stream.close(); window.removeEventListener("focus", load); };
   }, [endpoint, clubId]);
   if (error) return <p role="alert">{error}</p>;
-  if (!roster) return <p role="status">Зареждане на присъствие…</p>;
+  if (!roster) return <FinanceSkeleton />;
   if (!roster.enabled) return null;
   return <section className="match-attendance-panel" aria-label="Присъствие за мача">
     <div className="amp-training-table-wrap">
@@ -71,10 +86,10 @@ export default function MatchAttendancePanel({ clubId, matchId }: { clubId: stri
               <td>{player.fullName}</td>
               <td>{player.teamGroup ?? "-"}</td>
               <td>
-                <button type="button" className={`amp-training-tag ${player.present ? "amp-training-tag--in" : "amp-training-tag--out"}`} disabled={savingPlayerId !== null} onClick={() => void toggleAttendance(player)} title={player.present ? "Отбележи отсъствие" : "Отбележи присъствие"} aria-label={`${player.fullName}: ${player.present ? "Ще присъства. Отбележи отсъствие" : "Няма да присъства. Отбележи присъствие"}`}>
+                {roster.maxSpots != null ? <span className={`amp-training-tag ${player.present ? "amp-training-tag--in" : "amp-training-tag--out"}`}>{!player.registrationPosition ? "Не е записан" : player.registrationPosition <= roster.maxSpots ? "Записан" : `Чакащ №${player.registrationPosition - roster.maxSpots}`}</span> : <button type="button" className={`amp-training-tag ${player.present ? "amp-training-tag--in" : "amp-training-tag--out"}`} disabled={savingPlayerId !== null} onClick={() => void toggleAttendance(player)} title={player.present ? "Отбележи отсъствие" : "Отбележи присъствие"} aria-label={`${player.fullName}: ${player.present ? "Ще присъства. Отбележи отсъствие" : "Няма да присъства. Отбележи присъствие"}`}>
                   {savingPlayerId === player.id ? "Запазване..." : player.present ? "Ще присъства" : "Няма да присъства"}
-                </button>
-                {!player.present && <small className="match-attendance-table-reason">Причина: {player.reasonText || reasonLabel || "—"}</small>}
+                </button>}
+                {roster.maxSpots == null && !player.present && <small className="match-attendance-table-reason">Причина: {player.reasonText || reasonLabel || "—"}</small>}
               </td>
             </tr>;
           })}</tbody>
