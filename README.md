@@ -72,3 +72,11 @@ phone cells, lists the first-row headers when no column matches, and reports the
 recognized header and populated-phone count when found. Header matching ignores
 case, repeated whitespace, line breaks, and a trailing colon. The importer currently
 reads the first worksheet, columns A–Z, with headers expected in row 1.
+
+### Competition signup
+
+For events of type `competition` (Състезание), coaches can choose unrestricted attendance or signup with 1–200 places. Limited competitions start with no confirmed participants. Active members in the event’s club and team can join, enter a FIFO waiting list when full, or cancel. A confirmed cancellation promotes the first waiting member; rejoining goes to the back of the queue. The coach roster distinguishes confirmed, waiting and unregistered members.
+
+Reservations use a match row lock, a unique match/player constraint and sequence ordering. Capacity edits reconcile the queue and attendance in the same transaction; removing the limit clears reservations and restores unrestricted attendance. Moving the event to another team removes ineligible reservations. Match/player deletion cascades to reservation records. Existing events keep unrestricted attendance.
+
+Competition signup announcements, promotion, demotion, team-change removal and event cancellation use separate member notification types. Coaches receive signup/cancellation notifications scoped to the event’s coach group. Notifications and existing member/attendance SSE events run after a successful write; retries do not duplicate signup notifications. Apply migration `20261204120000_competition_registrations` before running the new application version.
