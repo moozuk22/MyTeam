@@ -33,7 +33,7 @@ describe("game attendance changes", () => {
   it("limits updates to enabled games today or later and current eligible active players", async () => {
     expect(await changeMatchAttendance(input)).toBe(true);
     expect(mocks.match).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "match", clubId: "club", attendanceEnabled: true, matchDate: { gte: "2026-10-17" } } }));
-    expect(mocks.player).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "player", clubId: "club", isActive: true, customTrainingGroups: { some: { groupId: "group" } } } }));
+    expect(mocks.player).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "player", clubId: "club", isActive: true, paymentWaivers: { none: { waivedFor: new Date("2026-10-01T00:00:00Z") } }, customTrainingGroups: { some: { groupId: "group" } } } }));
     expect(mocks.upsert).toHaveBeenCalledWith(expect.objectContaining({ where: { matchId_playerId: { matchId: "match", playerId: "player" } }, update: input.attendance }));
     expect(mocks.push).toHaveBeenCalledWith("club", expect.any(Object), "coach-group");
     expect(mocks.memberEvent).toHaveBeenCalledWith("CARD", "training-updated");

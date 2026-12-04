@@ -12,6 +12,12 @@ describe("game attendance rules", () => {
     expect(matchPlayerWhere({ clubId: "club", customGroupId: null, teamGroups: [] })).toEqual({ clubId: "club", isActive: true });
   });
 
+  it("excludes paused athletes for the event month", () => {
+    expect(matchPlayerWhere({ clubId: "club", customGroupId: null, teamGroups: [], matchDate: "2026-12-10" })).toMatchObject({
+      paymentWaivers: { none: { waivedFor: new Date("2026-12-01T00:00:00Z") } },
+    });
+  });
+
   it("requires a valid reason and bounded text for other absences", () => {
     for (const body of [ {}, { present: "false" }, { present: false }, { present: false, reasonCode: "unknown" },
       { present: false, reasonCode: "other", reasonText: "  " },

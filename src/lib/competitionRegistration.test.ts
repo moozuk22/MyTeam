@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const m = vi.hoisted(() => ({ transaction: vi.fn(), match: vi.fn(), player: vi.fn(), players: vi.fn(), list: vi.fn(), create: vi.fn(), remove: vi.fn(), attendance: vi.fn(), attendanceMany: vi.fn(), attendanceCreate: vi.fn(), lock: vi.fn(), push: vi.fn(), adminPush: vi.fn(), history: vi.fn(), event: vi.fn() }));
+const m = vi.hoisted(() => ({ transaction: vi.fn(), match: vi.fn(), matches: vi.fn(), player: vi.fn(), players: vi.fn(), list: vi.fn(), create: vi.fn(), remove: vi.fn(), attendance: vi.fn(), attendanceMany: vi.fn(), attendanceCreate: vi.fn(), lock: vi.fn(), push: vi.fn(), adminPush: vi.fn(), history: vi.fn(), event: vi.fn() }));
 vi.mock("@/lib/db", () => {
-  const db = { $queryRaw: m.lock, clubMatch: { findFirst: m.match }, player: { findFirst: m.player, findMany: m.players }, clubMatchRegistration: { findMany: m.list, create: m.create, deleteMany: m.remove }, clubMatchPlayer: { upsert: m.attendance, updateMany: m.attendanceMany, createMany: m.attendanceCreate } };
+  const db = { $queryRaw: m.lock, clubMatch: { findFirst: m.match, findMany: m.matches }, player: { findFirst: m.player, findMany: m.players }, clubMatchRegistration: { findMany: m.list, create: m.create, deleteMany: m.remove }, clubMatchPlayer: { upsert: m.attendance, updateMany: m.attendanceMany, createMany: m.attendanceCreate } };
   return { prisma: { ...db, $transaction: async (fn: (tx: unknown) => unknown) => m.transaction(fn, db) } };
 });
 vi.mock("@/lib/push/service", () => ({ sendPushToMember: m.push }));
@@ -9,7 +9,7 @@ vi.mock("@/lib/push/adminService", () => ({ sendPushToClubAdmins: m.adminPush })
 vi.mock("@/lib/push/adminHistory", () => ({ saveAdminNotificationHistory: m.history }));
 vi.mock("@/lib/memberEvents", () => ({ publishMemberUpdated: m.event }));
 vi.mock("@/lib/trainingAttendanceEvents", () => ({ publishTrainingAttendanceUpdated: vi.fn() }));
-import { changeCompetitionRegistration, reconcileCompetition, registrationState, validCompetitionLimit } from "./competitionRegistration";
+import { changeCompetitionRegistration, reconcilePausedCompetitions, reconcileCompetition, registrationState, validCompetitionLimit } from "./competitionRegistration";
 import { prisma } from "./db";
 const match = { id: "match", clubId: "club", eventType: "competition", maxSpots: 1, matchDate: "2099-12-01", matchTime: "12:00", customGroupId: "group", teamGroups: [], customGroup: { coachGroupId: "coach" } };
 const input = { clubId: "club", matchId: "match", playerId: "a", register: true };
@@ -26,7 +26,7 @@ beforeEach(() => {
   m.players.mockResolvedValue([{ id: "a", cards: [{ cardCode: "A" }] }, { id: "b", cards: [{ cardCode: "B" }] }]);
   m.list.mockImplementation(async () => queue.map((playerId) => ({ playerId })));
   m.create.mockImplementation(async ({ data }) => { queue.push(data.playerId); });
-  m.remove.mockImplementation(async ({ where }) => { if (typeof where.playerId === "string") queue = queue.filter((id) => id !== where.playerId); });
+  m.remove.mockImplementation(async ({ where }) => { if (typeof where.playerId === "string") queue = queue.filter((id) => id !== where.playerId); else if (where.playerId?.notIn) queue = queue.filter((id) => where.playerId.notIn.includes(id)); });
 });
 describe("competition reservations", () => {
   it("confirms the first signup, makes duplicate requests idempotent and scopes the player", async () => {
@@ -105,5 +105,36 @@ describe("competition capacity changes", () => {
     for (const value of [0, -1, 201, 1.5, "2", undefined]) expect(validCompetitionLimit(value)).toBe(false);
     for (const value of [null, 1, 200]) expect(validCompetitionLimit(value)).toBe(true);
     expect(registrationState(["a"], "b", 1)).toMatchObject({ isRegistered: false, isConfirmed: false, waitlistPosition: null });
+  });
+});
+
+describe("pausing existing competition signups", () => {
+  it("locks existing future competitions, removes paused signups and promotes the queue", async () => {
+    queue = ["paused", "a", "b"];
+    m.matches.mockResolvedValue([match]);
+    m.players.mockResolvedValue([{ id: "a" }, { id: "b" }]);
+    const updates = await reconcilePausedCompetitions(prisma, "club", "paused", [new Date("2099-12-01T00:00:00Z")]);
+    expect(m.matches).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({
+      clubId: "club", registrations: { some: { playerId: "paused" } },
+      OR: [{ matchDate: { startsWith: "2099-12-" } }],
+      matchDate: { gte: expect.any(String) },
+    }) }));
+    expect(m.players).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({
+      paymentWaivers: { none: { waivedFor: new Date("2099-12-01T00:00:00Z") } },
+    }) }));
+    expect(updates[0].notices).toEqual([
+      { playerId: "paused", type: "competition_registration_removed" },
+      { playerId: "a", type: "competition_promoted" },
+    ]);
+    expect(m.lock.mock.invocationCallOrder[0]).toBeLessThan(m.list.mock.invocationCallOrder[0]);
+    expect(m.push).not.toHaveBeenCalled();
+    expect(queue).toEqual(["a", "b"]);
+    expect((await reconcilePausedCompetitions(prisma, "club", "paused", [new Date("2099-12-01T00:00:00Z")]))[0].notices).toEqual([]);
+  });
+  it("rechecks an event after acquiring its lock", async () => {
+    m.matches.mockResolvedValue([match]);
+    m.match.mockResolvedValue(null);
+    expect(await reconcilePausedCompetitions(prisma, "club", "a", [new Date("2099-12-01T00:00:00Z")])).toEqual([]);
+    expect(m.remove).not.toHaveBeenCalled();
   });
 });
