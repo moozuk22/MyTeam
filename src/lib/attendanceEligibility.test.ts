@@ -44,3 +44,14 @@ it("excludes ineligible dates and members from attendance percentages", () => {
   expect(attendancePercentage([undefined, { present: true }])).toBe(100);
   expect(attendancePercentage([undefined])).toBeNull();
 });
+
+
+it.each(["club", "team_group:2012", "coach_group:a", "custom_group:a:session:b"])("excludes paused months from %s attendance and restores eligibility after resuming", (scope) => {
+  const player = { paymentWaivers: [{ waivedFor: new Date("2026-12-01T00:00:00Z") }] };
+  expect(isEligibleForMembership(player, "2026-12-01", "17:00", scope)).toBe(false);
+  expect(isEligibleForMembership(player, "2026-12-31", "17:00", scope)).toBe(false);
+  expect(isEligibleForMembership(player, "2026-11-30", "17:00", scope)).toBe(true);
+  expect(isEligibleForMembership(player, "2027-01-01", "17:00", scope)).toBe(true);
+  expect(isEligibleForMembership({ paymentWaivers: [] }, "2026-12-15", "17:00", scope)).toBe(true);
+  expect(isEligibleForMembership(player, "2026-12-15", "17:00", scope, true)).toBe(true);
+});

@@ -245,7 +245,7 @@ export async function getExpectedPlayersForScope(
       id: true,
       fullName: true,
       teamGroup: true,
-      createdAt: true, attendanceStartedAt: true, attendanceMemberships: true,
+      createdAt: true, attendanceStartedAt: true, attendanceMemberships: true, paymentWaivers: { select: { waivedFor: true } },
     },
     orderBy: { fullName: "asc" },
   });
