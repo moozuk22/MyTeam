@@ -330,6 +330,7 @@ model Player {
   billingCoachGroupId          String?                         @map("billing_coach_group_id") @db.Uuid
   billingCoachGroup            CoachGroup?                     @relation("PlayerBillingCoachGroup", fields: [billingCoachGroupId], references: [id], onDelete: SetNull)
   remainingTrainingCredits     Int                             @default(0) @map("remaining_training_credits")
+  matchRegistrations ClubMatchRegistration[]
   limitedTrainingRegistrations LimitedTrainingRegistration[]
   sentMessageRecipients        SentMessageRecipient[]
   bugReports                   BugReport[]
@@ -448,6 +449,8 @@ model TrainingSessionPlayer {
 }
 
 model ClubMatch {
+  maxSpots Int? @map("max_spots")
+  registrations ClubMatchRegistration[]
   description String @default("")
   category String?
   eventType String @default("match") @map("event_type")
@@ -1383,4 +1386,16 @@ model BugReportImage {
 
   @@index([bugReportId, position])
   @@map("bug_report_images")
+}
+
+model ClubMatchRegistration {
+  id BigInt @id @default(autoincrement())
+  matchId String @map("match_id") @db.Uuid
+  playerId String @map("player_id") @db.Uuid
+  match ClubMatch @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, playerId])
+  @@index([matchId, id])
+  @@map("club_match_registrations")
 }
