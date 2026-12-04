@@ -1,3 +1,4 @@
+import { registrationState } from "@/lib/competitionRegistration";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getMatchScheduleRange } from "@/lib/matchScheduleWindow";
@@ -44,7 +45,7 @@ export async function GET(
   const allMatches = await prisma.clubMatch.findMany({
     where: { clubId, matchDate: { gte: todayIso, lte: endIso } },
     orderBy: [{ matchDate: "asc" }, { matchTime: "asc" }],
-    select: { attendanceEnabled: true, players: { where: { playerId }, select: { present: true, reasonCode: true, reasonText: true } }, id: true, customGroupId: true, description: true, category: true, eventType: true, opponent: true, location: true, matchDate: true, matchTime: true, durationMinutes: true, isHome: true, teamGroups: true },
+    select: { maxSpots: true, registrations: { orderBy: { id: "asc" }, select: { playerId: true } }, attendanceEnabled: true, players: { where: { playerId }, select: { present: true, reasonCode: true, reasonText: true } }, id: true, customGroupId: true, description: true, category: true, eventType: true, opponent: true, location: true, matchDate: true, matchTime: true, durationMinutes: true, isHome: true, teamGroups: true },
   });
 
   const matches = allMatches.filter((m) => {
@@ -58,10 +59,11 @@ export async function GET(
 
   // Strip customGroupId before sending to client
   return NextResponse.json({ matches: matches.map((match) => ({
+    maxSpots: match.maxSpots, ...(match.maxSpots !== null ? registrationState(match.registrations.map((r) => r.playerId), playerId, match.maxSpots) : {}),
     id: match.id, description: match.description, category: match.category, eventType: match.eventType, opponent: match.opponent, location: match.location,
     matchDate: match.matchDate, matchTime: match.matchTime, durationMinutes: match.durationMinutes,
     isHome: match.isHome, teamGroups: match.teamGroups, attendanceEnabled: match.attendanceEnabled,
-    present: match.players[0]?.present ?? true,
+    present: match.players[0]?.present ?? (match.maxSpots === null),
     reasonCode: match.players[0]?.reasonCode ?? null,
     reasonText: match.players[0]?.reasonText ?? null,
   })) });

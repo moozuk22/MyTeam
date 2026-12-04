@@ -1,4 +1,5 @@
 type ReportMatch = {
+  maxSpots?: number | null;
   id: string;
   matchDate: string;
   matchTime: string;
@@ -33,7 +34,7 @@ export function buildMatchAttendanceReport(matches: ReportMatch[], players: Repo
       included = true;
       const choice = choices.get(player.id);
       rows[index].attendance[key] = {
-        present: choice?.present ?? true,
+        present: choice?.present ?? (match.maxSpots == null),
         reasonCode: choice?.reasonCode ?? null,
         reasonText: choice?.reasonText ?? null,
       };

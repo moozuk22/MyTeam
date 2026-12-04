@@ -1,3 +1,6 @@
+import { hasTrustedOrigin } from "@/lib/requestOrigin";
+import { denyTrainingWrite } from "@/lib/trainingWriteAccess";
+import { validCompetitionLimit, reconcileCompetition, notifyCompetitionMembers, type CompetitionNotice } from "@/lib/competitionRegistration";
 import { isMatchCategory } from "@/lib/matchCategory";
 import { isMatchEventType } from "@/lib/matchEventType";
 import { NextRequest, NextResponse } from "next/server";
@@ -43,6 +46,7 @@ export async function PATCH(
   const existing = await prisma.clubMatch.findFirst({
     where: { id: matchId, clubId: id },
     select: {
+      maxSpots: true,
       id: true,
       customGroupId: true,
       description: true, category: true, eventType: true, opponent: true,
@@ -74,6 +78,12 @@ export async function PATCH(
     if (!isMatchEventType(body.eventType)) return NextResponse.json({ error: "Невалиден вид събитие." }, { status: 400 });
     update.eventType = body.eventType;
   }
+  if (Object.hasOwn(body, "maxSpots")) {
+    if (!validCompetitionLimit(body.maxSpots)) return NextResponse.json({ error: "Невалиден брой места (1–200)." }, { status: 400 });
+    update.maxSpots = body.maxSpots;
+  }
+  if (Object.hasOwn(body, "eventType") && update.eventType !== "competition") update.maxSpots = null;
+
   if (Object.hasOwn(body, "opponent")) {
     const opponent = String(body.opponent ?? "").trim();
     if (opponent.length > 200) return NextResponse.json({ error: "Съперник е твърде дълъг." }, { status: 400 });
@@ -111,6 +121,8 @@ export async function PATCH(
     update.customGroupId = raw || null;
   }
 
+  if ((Object.hasOwn(update, "maxSpots") ? update.maxSpots : existing.maxSpots) != null && (update.eventType ?? existing.eventType) !== "competition") return NextResponse.json({ error: "Ограничени места са достъпни само за състезание." }, { status: 400 });
+
   let matchConflictWarning: string | null = null;
   const finalDate = (update.matchDate as string | undefined) ?? existing.matchDate;
   const finalTime = (update.matchTime as string | undefined) ?? existing.matchTime;
@@ -145,12 +157,26 @@ export async function PATCH(
     matchConflictWarning = warnings.length ? warnings.join("\n") : null;
   }
 
-  const match = await prisma.clubMatch.update({
+  let competitionNotices: CompetitionNotice[] = [];
+  const limited = existing.maxSpots != null || update.maxSpots != null;
+  if (limited) {
+    if (!session.roles.includes("admin") && session.defaultClubId && session.defaultClubId !== id) return NextResponse.json({ error: "Нямате достъп." }, { status: 403 });
+    if (!hasTrustedOrigin(request)) return NextResponse.json({ error: "Невалиден източник." }, { status: 403 });
+    for (const groupId of new Set([existing.customGroupId, Object.hasOwn(update, "customGroupId") ? update.customGroupId as string | null : existing.customGroupId])) {
+      if (groupId && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(groupId)) return NextResponse.json({ error: "Невалиден отбор." }, { status: 400 });
+      const denied = await denyTrainingWrite(session, request, id, groupId ? { type: "customGroup", id: groupId } : { type: "clubWide" });
+      if (denied) return denied;
+      if (groupId && !await prisma.clubCustomTrainingGroup.findFirst({ where: { id: groupId, clubId: id }, select: { id: true } })) return NextResponse.json({ error: "Невалиден отбор." }, { status: 400 });
+    }
+  }
+  const write = async (tx: Pick<typeof prisma, "clubMatch">) => tx.clubMatch.update({
     // Keep result and schedule validation valid through the write. PostgreSQL
     // rechecks this predicate after a concurrent writer releases the row lock.
     where: {
       id: matchId,
       clubId: id,
+      ...(existing.maxSpots !== undefined ? { maxSpots: existing.maxSpots } : {}),
+      ...(limited ? { customGroupId: existing.customGroupId, teamGroups: { equals: existing.teamGroups } } : {}),
       matchDate: existing.matchDate,
       matchTime: existing.matchTime,
       durationMinutes: existing.durationMinutes,
@@ -158,8 +184,16 @@ export async function PATCH(
       awayScore: existing.awayScore,
     },
     data: update,
-    select: { id: true, customGroupId: true, description: true, category: true, eventType: true, opponent: true, location: true, matchDate: true, matchTime: true, durationMinutes: true, isHome: true, teamGroups: true, homeScore: true, awayScore: true },
-  }).catch((error: unknown) => {
+    select: { maxSpots: true, clubId: true, id: true, customGroupId: true, description: true, category: true, eventType: true, opponent: true, location: true, matchDate: true, matchTime: true, durationMinutes: true, isHome: true, teamGroups: true, homeScore: true, awayScore: true },
+  });
+  const match = await (limited ? prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM club_matches WHERE id = ${matchId}::uuid FOR UPDATE`;
+    const current = await tx.clubMatch.findFirst({ where: { id: matchId, clubId: id } });
+    if (!current || current.maxSpots !== existing.maxSpots) return null;
+    const updated = await write(tx);
+    competitionNotices = await reconcileCompetition(tx, updated, current.maxSpots);
+    return updated;
+  }) : write(prisma)).catch((error: unknown) => {
     if (typeof error === "object" && error !== null && "code" in error && error.code === "P2025") return null;
     throw error;
   });
@@ -167,6 +201,7 @@ export async function PATCH(
     return NextResponse.json({ error: "Мачът е променен от друг потребител. Презаредете данните и опитайте отново." }, { status: 409 });
   }
 
+  if (existing.maxSpots != null || match.maxSpots != null) await notifyCompetitionMembers(match, competitionNotices, existing.maxSpots === null && match.maxSpots !== null);
   let notifications = null;
   if (hasMatchScheduleChanged(existing, match)) {
     try {
@@ -206,10 +241,20 @@ export async function DELETE(
 
   const { id, matchId } = await params;
 
-  const existing = await prisma.clubMatch.findFirst({ where: { id: matchId, clubId: id }, select: { id: true } });
+  const existing = await prisma.clubMatch.findFirst({ where: { id: matchId, clubId: id }, select: { id: true, clubId: true, customGroupId: true, teamGroups: true, matchDate: true, matchTime: true, maxSpots: true, eventType: true } });
   if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  await prisma.clubMatch.delete({ where: { id: matchId } });
+  if (existing.maxSpots != null) {
+    if (!hasTrustedOrigin(request) || (!session.roles.includes("admin") && session.defaultClubId && session.defaultClubId !== id)) return NextResponse.json({ error: "Нямате достъп." }, { status: 403 });
+    const denied = await denyTrainingWrite(session, request, id, existing.customGroupId ? { type: "customGroup", id: existing.customGroupId } : { type: "clubWide" });
+    if (denied) return denied;
+  }
+  const deleted = await prisma.clubMatch.delete({ where: { id: matchId, clubId: id, maxSpots: existing.maxSpots, customGroupId: existing.customGroupId } }).catch((error: unknown) => {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "P2025") return null;
+    throw error;
+  });
+  if (deleted === null) return NextResponse.json({ error: "Събитието е променено. Презаредете данните и опитайте отново." }, { status: 409 });
 
+  if (existing.maxSpots != null) await notifyCompetitionMembers(existing, [], false, true);
   return NextResponse.json({ success: true });
 }

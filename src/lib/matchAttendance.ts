@@ -16,7 +16,8 @@ export async function getMatchAttendance(clubId: string, matchId: string) {
     where: matchPlayerWhere(match), orderBy: { fullName: "asc" },
     select: { id: true, fullName: true, teamGroup: true, matchAttendance: { where: { matchId }, select: { present: true, reasonCode: true, reasonText: true } } },
   });
-  return { enabled: true, players: players.map(({ matchAttendance, ...player }) => ({ ...player, present: matchAttendance[0]?.present ?? true, reasonCode: matchAttendance[0]?.reasonCode ?? null, reasonText: matchAttendance[0]?.reasonText ?? null })) };
+  const registrations = match.maxSpots != null ? await prisma.clubMatchRegistration.findMany({ where: { matchId }, orderBy: { id: "asc" }, select: { playerId: true } }) : [];
+  return { enabled: true, maxSpots: match.maxSpots, players: players.map(({ matchAttendance, ...player }) => ({ ...player, registrationPosition: registrations.findIndex((r) => r.playerId === player.id) + 1, present: matchAttendance[0]?.present ?? (match.maxSpots == null), reasonCode: matchAttendance[0]?.reasonCode ?? null, reasonText: matchAttendance[0]?.reasonText ?? null })) };
 }
 
 export async function changeMatchAttendance(input: { clubId: string; matchId: string; playerId: string; attendance: MatchAttendance; byCoach: boolean }) {
@@ -24,7 +25,7 @@ export async function changeMatchAttendance(input: { clubId: string; matchId: st
     // Serialize against game rescheduling/deletion while checking eligibility.
     await tx.$queryRaw`SELECT id FROM club_matches WHERE id = ${input.matchId}::uuid FOR UPDATE`;
     const match = await tx.clubMatch.findFirst({ where: { id: input.matchId, clubId: input.clubId, attendanceEnabled: true, ...(!input.byCoach ? { matchDate: { gte: getTodayIsoDateInTimeZone("Europe/Sofia") } } : {}) }, include: { customGroup: { select: { coachGroupId: true } } } });
-    if (!match) return null;
+    if (!match || match.maxSpots != null) return null;
     const player = await tx.player.findFirst({ where: { ...matchPlayerWhere(match), id: input.playerId }, select: { id: true, fullName: true, cards: { where: { isActive: true }, select: { cardCode: true } } } });
     if (!player) return null;
     const previous = await tx.clubMatchPlayer.findUnique({ where: { matchId_playerId: { matchId: match.id, playerId: player.id } } });
