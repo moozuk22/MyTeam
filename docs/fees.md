@@ -24,7 +24,50 @@ The **Месечна такса** settings show club and group fees, personal fe
 
 The bulk coach-group membership modal loads a fee/membership snapshot in one request when opened. Selecting or deselecting a player computes the resulting fee in the browser and immediately shows any required billing-group choice in that same modal. Personal fees are explicitly marked as preserved. No checkbox change makes a server request. Save remains disabled until local conflicts are resolved, then sends assignments and billing choices together with the snapshot revision. The backend revalidates everything. A rejected save displays instructions and refreshes the snapshot; it no longer automatically opens a different modal. A manual fee-review button handles conflicts elsewhere in the club.
 
-Fee changes, individual/bulk membership assignments, and group deletion validate the resulting effective prices. Conflicting changes require choices before the transaction writes anything. Deleting a selected group clears its selection; if remaining groups conflict, resolve their choices in the same modal before deletion. A coach group that still has training groups cannot be deleted (`409`, and the database foreign key is `NO ACTION`). In **Групи за треньори**, an administrator moves each training group to another coach group or to the club level first. A coach can delete only a coach group without training groups; otherwise the coach gets a message to ask an administrator. If a training group is added while the delete runs (the `club_custom_training_groups_coach_group_id_fkey` foreign key), the API returns `409` with a message to reopen the dialog and try again. Another foreign key error, a deadlock, or a serialization failure returns `409` with a general retry message. The server logs each such foreign key error. Another concurrent change (for example a fee edit) returns `409` with a general retry message. A delete from the fee window (`PATCH /payment-amount` with `deleteGroupId`) gives the same responses (`src/lib/coachGroupDeleteResponse.ts`). The fee window's `PATCH` also has the origin check and the club check. The move changes only `coach_group_id`, so players, trainings, attendance, and matches stay with the training group. The move request also sends `fromCoachGroupId`, the coach group that the panel shows. If another administrator moved the training group first, the API returns `409` with `code: "already_moved"` and changes nothing; the panel removes the row, loads the lists again, and shows the message. If another administrator deleted the training group, the API returns `404` with `code: "training_group_missing"`, and the panel does the same. A repeated move to the same target changes nothing and succeeds. If the target coach group is deleted during the move, the API returns `409`. After a move, the page loads the training groups again. A move also changes access: the coaches of the target coach group can then see and change the training group, its trainings, and its attendance history, and the coaches of the old coach group cannot. This is intended, because the club owns the groups. The move does not change the players' coach-group memberships. A club delete still removes all its groups. Removing a personal override also requires resolving any group conflict. Moving a member to another club requires removing existing group memberships first.
+Fee changes, membership assignments, and group deletion check the effective fee.
+If there is a conflict, make the required choices before the transaction can
+write changes. Deleting a selected group clears its selection. If remaining
+groups conflict, resolve their choices in the same dialog before deletion.
+Removing a personal fee also requires a choice if the groups conflict. Remove
+existing group memberships before moving a member to another club.
+
+**Delete a coach group**
+
+A coach group with training groups cannot be deleted. The API returns `409`
+and the database foreign key uses `NO ACTION`. In **Групи за треньори**, an
+administrator can move each training group to another coach group or to the club
+level. A coach who tries to delete a coach group with training groups gets a
+message to ask an administrator. A club delete still removes all its groups.
+
+- If another request adds a training group during the delete, the foreign key
+  `club_custom_training_groups_coach_group_id_fkey` blocks the delete. The API
+  returns `409` and asks the user to reopen the dialog and try again.
+- For other foreign key errors or concurrent changes, the API returns `409`
+  with a general retry message. This includes deadlocks and serialization
+  failures. The server logs each foreign key error.
+- The fee window uses the same responses for `PATCH /payment-amount` with
+  `deleteGroupId`. The route checks the request origin and club access.
+
+**Move a training group**
+
+The move changes only `coach_group_id`. Players, training sessions, attendance,
+and matches stay with the training group. Players keep their coach-group
+memberships. Coaches in the target coach group get access to the training group,
+its training sessions, and its attendance history. Coaches in the former coach
+group lose that access.
+
+The request sends `fromCoachGroupId` to identify the coach group in the panel.
+A repeat move to the same target succeeds without a change. After a successful
+move, the page reloads the training groups.
+
+- If another administrator moved the training group first, the API returns
+  `409` with `code: "already_moved"`. If the group was deleted, the API returns
+  `404` with `code: "training_group_missing"`. In both cases, the panel removes
+  the row, reloads the lists, and shows the message.
+- If the target coach group is missing, the API returns `404` with
+  `code: "target_missing"`. If it is deleted during the move, the API can return
+  `409` with the same code. The panel clears the choice, reloads the coach
+  groups, and asks the administrator to select a different group.
 
 The fee service locks the club row and uses a serializable transaction. Modal saves include a revision of the settings they loaded; stale saves are rejected with instructions to reopen the modal. Bulk assignments are atomic rather than sequential per-player saves.
 

@@ -80,13 +80,45 @@ Past status changes are not stored. For existing inactive players, reports retai
 paid months only. They do not infer unpaid months from `updated_at`. Restoration
 preserves these paid months and starts a new active period.
 
-Permanent deletion is possible only for a player without history: no training dated
-today or earlier, no training with a saved decision (the reason `limited_event`, which a training limit writes on every roster row, does not count), no training opt-outs, no match dated today or earlier, no match with a saved decision
-(`club_match_players.decided_at` or an absence reason; a "not coming" row without a reason is the default of a limited competition and does not count), no
-competition or limited-training registrations, no partner discount usage, no payment
-logs, no IRIS payments, and no waivers. Otherwise the API returns `409`, and the player stays
-deactivated with all history (see `src/lib/playerHistory.ts`). Only a deactivated player can be deleted permanently; for an active player the API returns `409` with `code: "active"`. The delete locks the player row first (so no new attendance row can arrive) and checks the history; most refusals stop there. Then it locks the player's training and match attendance rows and checks the history again, so a decision that a coach saves at the same time is either counted or waits for the delete. `decided_at` is set when a player or coach saves match attendance, so a saved "present" differs from a default roster row. Rows saved before migration `20261205100000_match_attendance_decided_at` have no `decided_at`. The competition registration flow clears `decided_at` when it resets roster rows. If the delete and an attendance save block each other (deadlock), or the delete waits for locks longer than its 20-second transaction timeout, the API returns `409` with a retry message. If the transaction cannot start because all database connections are in use, the API logs the error and returns `500`. A history refusal has `code: "history"`. In a bulk delete, the page lists players with history, players that are active again, and players that a retry can delete in separate messages. If another request deleted the player first, the API returns `404`, and the page removes the player from the list. So the archive below
-is a safeguard for older data and rare cases.
+Only a deactivated player without history can be deleted permanently. The history
+check uses today's date in `Europe/Sofia`. It counts these records:
+
+- Training rows dated today or earlier. It also counts future rows with recorded
+  attendance, a credit charge, a reason other than `limited_event`, or reason text.
+- Training opt-outs dated today or earlier. It also counts future opt-outs with a
+  reason other than `limited_event` or with reason text. A future default opt-out
+  from a limited or check-in training does not count.
+- Match rows for matches dated today or earlier. It also counts future match rows
+  with `club_match_players.decided_at`, an absence reason, or reason text. A future
+  default absence in a limited competition does not count.
+- Competition and limited-training registrations.
+- Partner discount usage, payment logs, IRIS payments, and payment waivers.
+
+When a player or coach saves match attendance, the server sets `decided_at`.
+Rows saved before migration `20261205100000_match_attendance_decided_at` have no
+`decided_at`. Competition registration clears this field when it resets roster rows.
+
+The delete locks the player row first. This lock blocks new attendance rows for
+the player. The server checks access again with the club ID from the locked row.
+It returns `403` if this check fails. The check starts to restrict club access
+when Phase 1 assigns club IDs to staff accounts.
+
+The server checks history before it locks the player's training and match rows.
+Then it checks history again. A concurrent attendance save can finish before the
+second check or wait for the delete.
+
+- If the player has history, the API returns `409` with `code: "history"`.
+  The player stays deactivated and keeps their history.
+- If the player is active, the API returns `409` with `code: "active"`.
+- If a deadlock or the 20-second transaction timeout stops the delete, the API
+  returns `409` with a retry message.
+- If the transaction cannot start because all database connections are in use,
+  the API logs the error and returns `500`.
+- If another request deleted the player first, the API returns `404`. The page
+  removes the player from the list.
+
+In a bulk delete, the page shows separate messages for players with history,
+players that are active again, and players that can be deleted with a retry.
 
 Permanent deletion removes the profile and contact data. A database trigger first
 saves the name, report periods, group IDs, payment amounts, currencies, payment dates,
