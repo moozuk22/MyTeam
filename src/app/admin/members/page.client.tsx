@@ -89,6 +89,7 @@ import { createTrainingAttendanceActions } from "./_actions/createTrainingAttend
 import { createClubMatchActions } from "./_actions/createClubMatchActions";
 import { createTrainingNoteActions } from "./_actions/createTrainingNoteActions";
 import { createReminderSettingsActions } from "./_actions/createReminderSettingsActions";
+import { permanentDeleteResult } from "@/lib/permanentDeleteResult";
 
 function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean }) {
   const dialogs = useBrowserDialogs();
@@ -1783,6 +1784,7 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
             setInactiveActionError("");
             const failedNames: string[] = [];
             const keptWithHistoryNames: string[] = [];
+            const stillActiveNames: string[] = [];
             try {
               for (const member of selectedMembers) {
                 setDeletingPermanentMemberId(member.id);
@@ -1792,18 +1794,12 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ action: "delete_permanently" }),
                   });
-                  if (response.status === 409) {
-                    // A 409 without code "history" is a conflict with another change: try again.
-                    const data = await response.json().catch(() => ({}));
-                    if (data?.code === "history") keptWithHistoryNames.push(member.fullName);
-                    else failedNames.push(member.fullName);
-                    continue;
-                  }
-                  // 404: another request already deleted the player, so remove it from the list too.
-                  if (!response.ok && response.status !== 404) {
-                    failedNames.push(member.fullName);
-                    continue;
-                  }
+                  const data = response.ok ? null : await response.json().catch(() => ({}));
+                  const result = permanentDeleteResult(response.status, data);
+                  if (result === "history") keptWithHistoryNames.push(member.fullName);
+                  else if (result === "active") stillActiveNames.push(member.fullName);
+                  else if (result === "failed") failedNames.push(member.fullName);
+                  if (result !== "removed") continue;
                   setMembers((previous) => previous.filter((item) => item.id !== member.id));
                   setSelectedMember((previous) => (previous?.id === member.id ? null : previous));
                 } catch {
@@ -1813,6 +1809,9 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
               const messages: string[] = [];
               if (keptWithHistoryNames.length > 0) {
                 messages.push(`Не са изтрити, защото имат история (присъствия, мачове, записвания, отстъпки или плащания), и остават деактивирани: ${keptWithHistoryNames.join(", ")}.`);
+              }
+              if (stillActiveNames.length > 0) {
+                messages.push(`Не са изтрити, защото отново са активни. Деактивирайте ги, преди да ги изтриете: ${stillActiveNames.join(", ")}.`);
               }
               if (failedNames.length > 0) {
                 messages.push(`Неуспешно изтриване: ${failedNames.join(", ")}. Опитай отново.`);

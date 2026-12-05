@@ -508,7 +508,9 @@ export async function PATCH(
       } catch (error) {
         // An attendance save can take the same locks in the other order (deadlock), or hold them
         // until the transaction times out (P2028). Nothing is written, so the user tries again.
-        const timedOut = error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2028";
+        // P2028 "Unable to start a transaction" means the connection pool is full: not a conflict, so it is not hidden.
+        const timedOut = error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2028"
+          && !error.message.includes("Unable to start a transaction");
         if (timedOut || isConcurrentChangeError(error)) return NextResponse.json({ error: CONCURRENT_CHANGE_ERROR }, { status: 409 });
         throw error;
       }

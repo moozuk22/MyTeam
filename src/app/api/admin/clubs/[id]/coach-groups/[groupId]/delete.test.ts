@@ -10,7 +10,7 @@ vi.mock("@/lib/clubFees", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/clubFees")>()),
   updateClubFees: m.update,
 }));
-import { DELETE } from "./route";
+import { DELETE, PATCH } from "./route";
 import { FeeSettingsError, coachGroupHasTrainingGroupsMessage, COACH_GROUP_CHANGED_ERROR } from "@/lib/clubFees";
 
 const club = "11111111-1111-4111-8111-111111111111";
@@ -99,4 +99,18 @@ it("returns a general retry message for a deadlock in a raw query", async () => 
   const response = await DELETE(request(), context);
   expect(response.status).toBe(409);
   expect((await response.json()).error).toContain("Опитайте отново");
+});
+
+const renameRequest = () => new NextRequest(`http://localhost/api/admin/clubs/${club}/coach-groups/${group}`, {
+  method: "PATCH", headers: { cookie: "admin_session=test", "Content-Type": "application/json" }, body: JSON.stringify({ name: "Нови" }),
+});
+
+it("rejects a rename from an untrusted origin", async () => {
+  m.trusted.mockReturnValue(false);
+  expect((await PATCH(renameRequest(), context)).status).toBe(403);
+});
+
+it("rejects a rename by a coach from another club", async () => {
+  m.session.mockResolvedValue({ roles: ["coach"], defaultClubId: "33333333-3333-4333-8333-333333333333" });
+  expect((await PATCH(renameRequest(), context)).status).toBe(403);
 });

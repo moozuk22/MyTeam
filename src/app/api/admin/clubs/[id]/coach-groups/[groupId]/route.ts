@@ -25,10 +25,13 @@ export async function PATCH(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  if (!hasTrustedOrigin(request)) return NextResponse.json({ error: "Невалиден източник на заявката." }, { status: 403 });
+
   const { id: clubId, groupId } = await params;
   if (!UUID_REGEX.test(clubId) || !UUID_REGEX.test(groupId)) {
     return NextResponse.json({ error: "Coach group not found" }, { status: 404 });
   }
+  if (!canAccessTrainingClub(session, clubId)) return NextResponse.json({ error: "Нямате достъп до този клуб." }, { status: 403 });
 
   let body: unknown;
   try {

@@ -175,3 +175,12 @@ it("returns 404 when another request deleted the player first", async () => {
   expect(response.status).toBe(404);
   expect(m.deletePlayer).not.toHaveBeenCalled();
 });
+
+it("does not hide a transaction that could not start: it is logged as a 500", async () => {
+  m.transaction.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError("Transaction API error: Unable to start a transaction in the given time.", { code: "P2028", clientVersion: "test" }));
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  const response = await PATCH(request(), context);
+  expect(response.status).toBe(500);
+  expect(logged).toHaveBeenCalled();
+  logged.mockRestore();
+});

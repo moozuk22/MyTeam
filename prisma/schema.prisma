@@ -1401,5 +1401,6 @@ model ClubMatchRegistration {
 
   @@unique([matchId, playerId])
   @@index([matchId, id])
+  @@index([playerId])
   @@map("club_match_registrations")
 }
