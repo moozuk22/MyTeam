@@ -46,7 +46,9 @@ message to ask an administrator. A club delete still removes all its groups.
   with a general retry message. This includes deadlocks and serialization
   failures. The server logs each foreign key error.
 - The fee window uses the same responses for `PATCH /payment-amount` with
-  `deleteGroupId`. The route checks the request origin and club access.
+  `deleteGroupId`. The route checks the request origin and club access. The fee
+  window has no move list. If training groups block the delete, the message tells
+  an administrator to close the window and move them in **Групи за треньори**.
 
 **Move a training group**
 
@@ -66,15 +68,21 @@ Other open members pages of the club get the change through server-sent events
 `GET /api/admin/clubs/[id]/training-groups/events`). The server publishes an
 event after a real move and after a saved coach group delete, also from the fee
 window. A repeat move without a change does not publish. The page then loads the
-coach groups and the training groups again. If the **Групи за треньори** dialog is
-open, the dialog keeps its list and shows "Има промени в групите." with an
-**Обнови** button. The page loads the changes when the user selects the button or
-closes the dialog. After a lost connection, the page loads the lists one time.
+coach groups, the training groups, and the members list again. If the
+**Групи за треньори** dialog is open, the dialog keeps its list and shows
+"Има промени в групите." with an **Обнови** button. The page loads the changes
+when the user selects the button or closes the dialog. **Обнови** also closes an
+open move list, because it can show training groups that another user moved.
+The user's own move or delete in the dialog also sends an event. For 3 seconds
+after such a change, the page loads the lists without the notice. After a lost
+connection, the page loads the lists one time.
 The page loads the lists in the background: it shows no skeleton, and it keeps
 the current lists until the new data arrives or if the load fails. A new live
-update aborts an earlier live update. Only the latest load for the current club
-and coach-group view changes the page (`src/lib/requestGate.ts`). A load that a
-user action waits for is never aborted, and its caller still gets its data.
+update aborts an earlier live update. A late response does not replace a newer
+response, and a response for another club or coach-group view is ignored
+(`src/lib/requestGate.ts`). A newer load that fails or is aborted does not block
+an earlier response. A load that a user action waits for is never aborted, and
+its caller still gets its data.
 
 - If another administrator moved the training group first, the API returns
   `409` with `code: "already_moved"`. If the group was deleted, the API returns

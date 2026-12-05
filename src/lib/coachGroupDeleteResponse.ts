@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
-import { COACH_GROUP_CHANGED_ERROR, FeeSettingsError, coachGroupHasTrainingGroupsCoachMessage } from "@/lib/clubFees";
+import { COACH_GROUP_CHANGED_ERROR, FeeSettingsError, coachGroupHasTrainingGroupsCoachMessage, coachGroupHasTrainingGroupsFeeWindowMessage } from "@/lib/clubFees";
 
 import { CONCURRENT_CHANGE_ERROR, isConcurrentChangeError } from "@/lib/concurrentChange";
 
@@ -8,13 +8,18 @@ const TRAINING_GROUP_FK = "club_custom_training_groups_coach_group_id_fkey";
 
 /**
  * The response for an error from a coach group delete (`updateClubFees` with `deleteGroupId`).
- * Both the coach-groups DELETE route and the fee window use it. Returns null for other errors.
+ * Both the coach-groups DELETE route and the fee window (`feeWindow`) use it. Returns null for other errors.
  */
-export function coachGroupDeleteErrorResponse(error: unknown, isAdmin: boolean): NextResponse | null {
+export function coachGroupDeleteErrorResponse(error: unknown, isAdmin: boolean, options: { feeWindow?: boolean } = {}): NextResponse | null {
   if (error instanceof FeeSettingsError && error.trainingGroups.length && !isAdmin) {
     // Only an administrator can move training groups, so a coach gets no move list.
     const names = error.trainingGroups.map((group) => group.name);
     return NextResponse.json({ error: coachGroupHasTrainingGroupsCoachMessage(names), conflicts: [], trainingGroups: [] }, { status: 409 });
+  }
+  if (error instanceof FeeSettingsError && error.trainingGroups.length && options.feeWindow) {
+    // The fee window has no move panel: point the administrator to the coach groups dialog.
+    const names = error.trainingGroups.map((group) => group.name);
+    return NextResponse.json({ error: coachGroupHasTrainingGroupsFeeWindowMessage(names), conflicts: [], trainingGroups: [] }, { status: 409 });
   }
   if (error instanceof FeeSettingsError) {
     return NextResponse.json({ error: error.message, conflicts: error.conflicts, trainingGroups: error.trainingGroups }, { status: error.status });

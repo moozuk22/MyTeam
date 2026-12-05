@@ -25,7 +25,7 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, pre
     return NextResponse.json(result);
   } catch (error) {
     // The fee window also deletes a coach group, so it uses the same errors as the coach-groups DELETE route.
-    const handled = deletesCoachGroup ? coachGroupDeleteErrorResponse(error, session.roles.includes("admin")) : null;
+    const handled = deletesCoachGroup ? coachGroupDeleteErrorResponse(error, session.roles.includes("admin"), { feeWindow: true }) : null;
     if (handled) return handled;
     if (error instanceof FeeSettingsError) return NextResponse.json({ error: error.message, conflicts: error.conflicts }, { status: error.status });
     if (error instanceof SyntaxError) return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });

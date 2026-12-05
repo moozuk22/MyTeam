@@ -237,7 +237,7 @@ export function useTrainingGroups({
     }
   };
 
-  // Only the latest list load for the current club and coach-group view updates the page.
+  // A late list load does not replace newer data, and a load for another view is ignored.
   const customGroupsGate = useRef(createRequestGate());
   const currentCustomGroupsScope = useRef(`${clubId}|${coachGroupId}`);
   useEffect(() => {
@@ -253,7 +253,7 @@ export function useTrainingGroups({
     if (!clubId) return [];
     const background = !target && options.background === true;
     const request = target ? null : customGroupsGate.current.start(`${clubId}|${coachGroupId}`, { background });
-    const isCurrent = () => request !== null && request.isCurrent(currentCustomGroupsScope.current);
+    const apply = () => request !== null && request.apply(currentCustomGroupsScope.current);
     if (!target && !background) setTrainingScheduleGroupsLoading(true);
     try {
       const search = new URLSearchParams();
@@ -328,8 +328,8 @@ export function useTrainingGroups({
       const colorsResponse = await fetch(`/api/admin/clubs/${encodeURIComponent(clubId)}/custom-training-groups?colorsOnly=true`, { cache: "no-store", signal: request?.signal });
       if (!colorsResponse.ok) throw new Error("Failed to load custom training group colors.");
       const colors = await colorsResponse.json();
-      // A newer load or another club or coach-group view: give the data to the caller only.
-      if (!isCurrent()) return sortedGroups;
+      // A newer applied load or another club or coach-group view: give the data to the caller only.
+      if (!apply()) return sortedGroups;
       setCustomTrainingGroupColors(colors);
       setCustomTrainingGroups(sortedGroups);
       setSelectedTrainingGroupId((prev) => {
@@ -342,7 +342,7 @@ export function useTrainingGroups({
     } catch (error) {
       if (target) throw error;
       // A live update keeps the current lists, and an old load does not clear newer data.
-      if (background || !isCurrent()) return [];
+      if (background || !apply()) return [];
       setCustomTrainingGroups([]);
       setSelectedTrainingGroupId("");
       return [];

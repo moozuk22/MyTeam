@@ -8,7 +8,7 @@ import MatchHistoryModal from "@/components/MatchHistoryModal";
 import FacebookBirthdayModal from "@/app/admin/members/_components/FacebookBirthdayModal";
 import MonthlyFeeModal from "@/app/admin/members/_components/MonthlyFeeModal";
 
-import { Suspense, useState, useEffect, useMemo } from "react";
+import { Suspense, useState, useEffect, useMemo, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import CoachMessageModal from "@/components/admin/CoachMessageModal";
 import SentMessageHistoryModal from "@/components/admin/SentMessageHistoryModal";
@@ -44,7 +44,7 @@ import {
 
 import { getCalendarDatesForMonth } from "./_utils/members-calendar";
 import { useCoachGroups } from "./_hooks/useCoachGroups";
-import { useTrainingGroupEvents } from "./_hooks/useTrainingGroupEvents";
+import { groupChangeAction, useTrainingGroupEvents } from "./_hooks/useTrainingGroupEvents";
 import { useMembersGuide } from "./_hooks/useMembersGuide";
 import { useClubNotifications } from "./_hooks/useClubNotifications";
 import { useMemberManagement } from "./_hooks/useMemberManagement";
@@ -394,15 +394,23 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
   // Another user moved a training group or deleted a coach group in this club.
   // An open coach groups dialog keeps its list and shows a notice; otherwise the lists load again.
   const [groupChangesPending, setGroupChangesPending] = useState(false);
+  // The time of the user's own move or delete in the dialog. Its event must not show the notice.
+  const lastOwnGroupChangeAt = useRef(0);
+  const markOwnGroupChange = () => {
+    lastOwnGroupChangeAt.current = Date.now();
+  };
   const loadGroupChanges = () => {
     setGroupChangesPending(false);
     // Background loads: no skeleton, and the current lists stay until the new data arrives.
     void loadCoachGroups({ background: true });
     // Same condition as the load in useTrainingGroups: only these views show training groups.
     if (isCustomTrainingGroupMode || coachGroupId) void trainingGroups.loadCustomTrainingGroups(undefined, { background: true });
+    // A deleted coach group also changes the memberships on the member cards.
+    void refreshMembersList();
   };
   useTrainingGroupEvents(clubId, isAdmin || isCoach, () => {
-    if (coachGroupManagement.coachGroupsPanelOpen) setGroupChangesPending(true);
+    const action = groupChangeAction(coachGroupManagement.coachGroupsPanelOpen, lastOwnGroupChangeAt.current, Date.now());
+    if (action === "notice") setGroupChangesPending(true);
     else loadGroupChanges();
   });
   useEffect(() => {
@@ -1562,7 +1570,9 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
         refreshMembersList={refreshMembersList}
         groupChangesPending={groupChangesPending}
         onLoadGroupChanges={loadGroupChanges}
+        onCoachGroupDeleted={markOwnGroupChange}
         onTrainingGroupsMoved={() => {
+          markOwnGroupChange();
           // Same condition as the load in useTrainingGroups: only these views show training groups.
           if (isCustomTrainingGroupMode || coachGroupId) void trainingGroups.loadCustomTrainingGroups();
         }}

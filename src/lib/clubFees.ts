@@ -12,6 +12,10 @@ export function coachGroupHasTrainingGroupsMessage(names: string[]) {
 export function coachGroupHasTrainingGroupsCoachMessage(names: string[]) {
   return `Групата има свързани тренировъчни групи (${names.join(", ")}). Обърнете се към администратор, за да ги премести, преди да изтриете групата.`;
 }
+/** The fee window cannot move training groups, so it tells the administrator where to move them. */
+export function coachGroupHasTrainingGroupsFeeWindowMessage(names: string[]) {
+  return `Групата има свързани тренировъчни групи (${names.join(", ")}). Затворете този прозорец. В „Групи за треньори“ изберете „Изтрий“ при тази група и преместете тренировъчните групи. Така историята на присъствията се запазва.`;
+}
 export const COACH_GROUP_CHANGED_ERROR = "Групите се промениха, докато изтривахте. Затворете прозореца, отворете го отново и опитайте пак.";
 
 export type LinkedTrainingGroup = { id: string; name: string };

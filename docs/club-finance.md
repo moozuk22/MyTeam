@@ -100,6 +100,9 @@ check uses today's date in `Europe/Sofia`. It counts these records:
 When a player or coach saves match attendance, the server sets `decided_at`.
 Rows saved before migration `20261205100000_match_attendance_decided_at` have no
 `decided_at`. Competition registration clears this field when it resets roster rows.
+Thus a "present" decision on a future match, saved before this migration, does
+not count as history. The migration does not fill `decided_at` for old rows,
+because a saved "present" and a default "present" look the same in old rows.
 
 The delete locks the player row first. This lock blocks new attendance rows for
 the player. The server checks access again with the club ID from the locked row.

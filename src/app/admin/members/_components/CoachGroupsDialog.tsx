@@ -42,6 +42,8 @@ type CoachGroupsDialogProps = {
   refreshMembersList: () => Promise<void>;
   /** Loads the training groups again, so the schedule and lists show the new coach group. */
   onTrainingGroupsMoved: () => void;
+  /** The user deleted a coach group in the dialog. */
+  onCoachGroupDeleted: () => void;
   /** Another user changed the groups while the dialog was open. */
   groupChangesPending: boolean;
   onLoadGroupChanges: () => void;
@@ -55,6 +57,7 @@ export function CoachGroupsDialog({
   clubId,
   refreshMembersList,
   onTrainingGroupsMoved,
+  onCoachGroupDeleted,
   groupChangesPending,
   onLoadGroupChanges,
 }: CoachGroupsDialogProps) {
@@ -136,7 +139,16 @@ export function CoachGroupsDialog({
                   style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px", justifyContent: "space-between", marginBottom: "12px", padding: "8px 12px", borderRadius: "8px", border: "1px solid rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.04)" }}
                 >
                   <span className="amp-confirm-text" style={{ margin: 0, minWidth: 0 }}>Има промени в групите.</span>
-                  <button type="button" className="amp-btn amp-btn--ghost" onClick={onLoadGroupChanges}>
+                  <button
+                    type="button"
+                    className="amp-btn amp-btn--ghost"
+                    onClick={() => {
+                      // The move list can show training groups that another user moved. Close it;
+                      // a new delete loads the current list.
+                      setBlockedDelete(null);
+                      onLoadGroupChanges();
+                    }}
+                  >
                     Обнови
                   </button>
                 </div>
@@ -351,6 +363,7 @@ export function CoachGroupsDialog({
                                     }
                                     setCoachGroupDeleteId(null);
                                     setBlockedDelete(null);
+                                    onCoachGroupDeleted();
                                     void loadCoachGroups();
                                     void refreshMembersList();
                                   } catch (err) {

@@ -34,7 +34,7 @@ export function useCoachGroups({ clubId }: CoachGroupsOptions) {
 
   const [coachGroupEditError, setCoachGroupEditError] = useState("");
 
-  // Only the latest load for the current club updates the list (see createRequestGate).
+  // A late load for the current club does not replace newer data (see createRequestGate).
   const requestGate = useRef(createRequestGate());
   const currentClubId = useRef(clubId);
   useEffect(() => {
@@ -65,7 +65,7 @@ export function useCoachGroups({ clubId }: CoachGroupsOptions) {
             .filter((g) => g.id && g.name)
         : [];
       const sortedGroups = sortByName(groups);
-      if (request.isCurrent(currentClubId.current)) setCoachGroups(sortedGroups);
+      if (request.apply(currentClubId.current)) setCoachGroups(sortedGroups);
       return sortedGroups;
     } catch {
       return [];

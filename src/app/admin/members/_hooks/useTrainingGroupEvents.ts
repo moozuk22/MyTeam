@@ -49,6 +49,18 @@ export function connectTrainingGroupEvents(
   };
 }
 
+/** An event in this time after the user's own move or delete is probably the event of that change. */
+export const OWN_CHANGE_WINDOW_MS = 3_000;
+
+/**
+ * What the page does with a change event. An open coach groups dialog keeps its list and shows a
+ * notice, except for the event of the user's own change: then the lists load without the notice.
+ */
+export function groupChangeAction(dialogOpen: boolean, lastOwnChangeAt: number, now: number): "notice" | "load" {
+  if (!dialogOpen) return "load";
+  return now - lastOwnChangeAt < OWN_CHANGE_WINDOW_MS ? "load" : "notice";
+}
+
 /** Live changes of the training groups and coach groups of the club (server-sent events). */
 export function useTrainingGroupEvents(clubId: string, enabled: boolean, onChange: () => void) {
   const onChangeRef = useRef(onChange);

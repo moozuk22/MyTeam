@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { connectTrainingGroupEvents } from "./useTrainingGroupEvents";
+import { connectTrainingGroupEvents, groupChangeAction } from "./useTrainingGroupEvents";
 
 class FakeSource {
   onmessage: ((event: { data: string }) => void) | null = null;
@@ -60,4 +60,15 @@ it("closes the stream and drops a pending load when the page closes", () => {
   vi.advanceTimersByTime(1000);
   expect(source.closed).toBe(true);
   expect(onChange).not.toHaveBeenCalled();
+});
+
+it("shows the notice in an open dialog only for a change that the user did not make", () => {
+  const now = 100_000;
+  // Another user changed the groups.
+  expect(groupChangeAction(true, 0, now)).toBe("notice");
+  // The event of the user's own move or delete: load the lists without the notice.
+  expect(groupChangeAction(true, now - 1_000, now)).toBe("load");
+  expect(groupChangeAction(true, now - 10_000, now)).toBe("notice");
+  // A closed dialog always loads.
+  expect(groupChangeAction(false, 0, now)).toBe("load");
 });

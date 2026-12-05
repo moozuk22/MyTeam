@@ -42,12 +42,15 @@ describe("coach group delete from the fee window", () => {
     expect(body.trainingGroups).toEqual([]);
   });
 
-  it("gives an administrator the training groups", async () => {
+  it("tells an administrator where to move the training groups, because the fee window cannot move them", async () => {
     mocks.verifyAdminToken.mockResolvedValue({ roles: ["admin"] });
     mocks.updateClubFees.mockRejectedValue(new FeeSettingsError(coachGroupHasTrainingGroupsMessage(["Сини"]), 409, [], linked));
     const response = await PATCH(deleteRequest(), context);
     expect(response.status).toBe(409);
-    expect(await response.json()).toMatchObject({ trainingGroups: linked, error: expect.stringContaining("Преместете") });
+    const body = await response.json();
+    expect(body.error).toContain("Сини");
+    expect(body.error).toContain("„Групи за треньори“");
+    expect(body.trainingGroups).toEqual([]);
   });
 
   it("returns 409 when a training group is added during the delete", async () => {
