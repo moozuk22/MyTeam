@@ -5,7 +5,8 @@ import { Prisma } from "@prisma/client";
 const m = vi.hoisted(() => ({
   session: vi.fn(), player: vi.fn(), lock: vi.fn(), deleteCards: vi.fn(), deletePlayer: vi.fn(),
   trainingRows: vi.fn(), matchRows: vi.fn(), payments: vi.fn(), iris: vi.fn(), waivers: vi.fn(),
-  matchSignups: vi.fn(), limitedSignups: vi.fn(), discounts: vi.fn(), optOuts: vi.fn(),
+  matchSignups: vi.fn(), limitedSignups: vi.fn(), discounts: vi.fn(), optOuts: vi.fn(), transaction: vi.fn(),
+  db: undefined as unknown,
 }));
 vi.mock("@/lib/adminAuth", () => ({ verifyAdminToken: m.session }));
 vi.mock("@/lib/memberEvents", () => ({ publishMemberUpdated: vi.fn() }));
@@ -25,7 +26,8 @@ vi.mock("@/lib/db", () => {
     partnerDiscountUsage: { count: m.discounts },
     trainingOptOut: { count: m.optOuts },
   };
-  return { prisma: { ...db, $transaction: async (fn: (tx: unknown) => unknown) => fn(db) }, withPrismaPoolRetry: (fn: () => unknown) => fn() };
+  m.db = db;
+  return { prisma: { ...db, $transaction: (...args: unknown[]) => m.transaction(...args) }, withPrismaPoolRetry: (fn: () => unknown) => fn() };
 });
 import { PATCH } from "./route";
 
@@ -40,7 +42,8 @@ beforeEach(() => {
   vi.resetAllMocks();
   m.session.mockResolvedValue({ roles: ["admin"] });
   m.player.mockResolvedValue({ id: "player", clubId: "club" });
-  m.lock.mockResolvedValue([{ id: "player" }]);
+  m.lock.mockResolvedValue([{ id: "player", is_active: false }]);
+  m.transaction.mockImplementation(async (fn: (tx: unknown) => unknown) => fn(m.db));
   for (const count of [m.trainingRows, m.matchRows, m.payments, m.iris, m.waivers, m.matchSignups, m.limitedSignups, m.discounts, m.optOuts]) count.mockResolvedValue(0);
 });
 
@@ -111,8 +114,33 @@ it("locks the player, then the player's attendance rows, before it checks the hi
   // The player lock comes first: after it, no new attendance row for the player can be inserted
   // (an insert needs a key-share lock on the player), so the row locks below see every row.
   expect(sql[0]).toMatch(/FROM players WHERE id = \?::uuid FOR UPDATE/);
+  // The history is checked again after the row locks, so a decision saved before them counts.
   const lastLock = Math.max(...m.lock.mock.invocationCallOrder);
-  for (const count of [m.trainingRows, m.matchRows]) expect(lastLock).toBeLessThan(count.mock.invocationCallOrder[0]);
+  for (const count of [m.trainingRows, m.matchRows]) expect(lastLock).toBeLessThan(Math.max(...count.mock.invocationCallOrder));
+});
+
+it("stops before it locks the attendance rows when the player already has history", async () => {
+  m.payments.mockResolvedValue(3);
+  const response = await PATCH(request(), context);
+  expect(response.status).toBe(409);
+  expect(m.lock).toHaveBeenCalledTimes(1);
+});
+
+it("refuses to delete an active player", async () => {
+  m.lock.mockResolvedValue([{ id: "player", is_active: true }]);
+  const response = await PATCH(request(), context);
+  expect(response.status).toBe(409);
+  expect((await response.json()).code).toBe("active");
+  expect(m.deletePlayer).not.toHaveBeenCalled();
+});
+
+it("waits for locks longer than the default and returns 409 when the wait ends", async () => {
+  await PATCH(request(), context);
+  expect(m.transaction).toHaveBeenCalledWith(expect.any(Function), expect.objectContaining({ timeout: 20000 }));
+  m.transaction.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError("timeout", { code: "P2028", clientVersion: "test" }));
+  const response = await PATCH(request(), context);
+  expect(response.status).toBe(409);
+  expect((await response.json()).error).toContain("Опитайте отново");
 });
 
 it("does not count a future 'not coming' row without a reason or a saved decision", async () => {
