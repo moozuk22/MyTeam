@@ -84,7 +84,7 @@ Permanent deletion is possible only for a player without history: no training da
 today or earlier, no training with a saved decision, no training opt-outs, no match attendance, no
 competition or limited-training registrations, no partner discount usage, no payment
 logs, no IRIS payments, and no waivers. Otherwise the API returns `409`, and the player stays
-deactivated with all history (see `src/lib/playerHistory.ts`). The delete locks the player's training and match attendance rows and the player row before it checks the history, so a decision that a coach saves at the same time is either counted or waits for the delete. So the archive below
+deactivated with all history (see `src/lib/playerHistory.ts`). The delete locks the player row first (so no new attendance row can arrive), then the player's training and match attendance rows, before it checks the history, so a decision that a coach saves at the same time is either counted or waits for the delete. So the archive below
 is a safeguard for older data and rare cases.
 
 Permanent deletion removes the profile and contact data. A database trigger first

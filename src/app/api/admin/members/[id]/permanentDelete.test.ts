@@ -96,7 +96,7 @@ it("locks the player row before it checks the history", async () => {
   expect(m.lock.mock.invocationCallOrder[0]).toBeLessThan(m.trainingRows.mock.invocationCallOrder[0]);
 });
 
-it("locks the player's attendance rows before it checks the history", async () => {
+it("locks the player, then the player's attendance rows, before it checks the history", async () => {
   // A coach can save a decision on an existing roster row without touching the player row,
   // so the delete must also lock these rows. Otherwise the saved decision loses its player.
   await PATCH(request(), context);
@@ -106,6 +106,9 @@ it("locks the player's attendance rows before it checks the history", async () =
     expect.stringMatching(/FROM club_match_players WHERE player_id = \?::uuid .*FOR UPDATE/),
     expect.stringMatching(/FROM players WHERE id = \?::uuid FOR UPDATE/),
   ]));
+  // The player lock comes first: after it, no new attendance row for the player can be inserted
+  // (an insert needs a key-share lock on the player), so the row locks below see every row.
+  expect(sql[0]).toMatch(/FROM players WHERE id = \?::uuid FOR UPDATE/);
   const lastLock = Math.max(...m.lock.mock.invocationCallOrder);
   for (const count of [m.trainingRows, m.matchRows]) expect(lastLock).toBeLessThan(count.mock.invocationCallOrder[0]);
 });
