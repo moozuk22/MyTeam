@@ -71,9 +71,8 @@ it("marks a training group that another admin deleted, so the panel can drop it"
   await expect(moveTrainingGroupToCoachGroup("club", "blue", "new", "old")).rejects.toMatchObject({ status: 404, code: "training_group_missing" });
 });
 
-it("does not mark a missing target coach group as a deleted training group", async () => {
+
+it("marks a missing target coach group", async () => {
   tx.coachGroup.findFirst.mockResolvedValue(null);
-  const error = await moveTrainingGroupToCoachGroup("club", "blue", "new", "old").catch((e) => e);
-  expect(error).toMatchObject({ status: 404 });
-  expect(error.code).toBeUndefined();
+  await expect(moveTrainingGroupToCoachGroup("club", "blue", "new", "old")).rejects.toMatchObject({ status: 404, code: "target_missing" });
 });

@@ -42,7 +42,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   m.session.mockResolvedValue({ roles: ["admin"] });
   m.player.mockResolvedValue({ id: "player", clubId: "club" });
-  m.lock.mockResolvedValue([{ id: "player", is_active: false }]);
+  m.lock.mockResolvedValue([{ id: "player", is_active: false, club_id: "club" }]);
   m.transaction.mockImplementation(async (fn: (tx: unknown) => unknown) => fn(m.db));
   for (const count of [m.trainingRows, m.matchRows, m.payments, m.iris, m.waivers, m.matchSignups, m.limitedSignups, m.discounts, m.optOuts]) count.mockResolvedValue(0);
 });
@@ -192,4 +192,27 @@ it("does not count the default row of a future limited training as a saved reaso
   const or = m.trainingRows.mock.calls[0][0].where.OR;
   expect(or).not.toContainEqual({ reasonCode: { not: null } });
   expect(or).toContainEqual({ reasonCode: { not: null, notIn: ["limited_event"] } });
+});
+
+it("counts only opt-outs that are dated today or earlier or that the player or a coach saved", async () => {
+  // A limited training ("limited_event") and a check-in training (no reason) write default opt-outs
+  // for every player in scope. A saved opt-out always has injury, sick or other.
+  await PATCH(request(), context);
+  const where = m.optOuts.mock.calls[0][0].where;
+  expect(where.playerId).toBe("player");
+  expect(where.OR).toEqual(expect.arrayContaining([
+    { reasonCode: { not: null, notIn: ["limited_event"] } },
+    { reasonText: { not: null } },
+    { trainingDate: { lte: expect.any(Date) } },
+  ]));
+  expect(where.OR).toHaveLength(3);
+});
+
+it("checks the club access again on the locked player", async () => {
+  // The player moved to another club after the first read.
+  m.session.mockResolvedValue({ roles: ["coach"], defaultClubId: "club" });
+  m.lock.mockResolvedValueOnce([{ id: "player", is_active: false, club_id: "other" }]);
+  const response = await PATCH(request(), context);
+  expect(response.status).toBe(403);
+  expect(m.deletePlayer).not.toHaveBeenCalled();
 });

@@ -60,7 +60,18 @@ export async function playerHasHistory(db: PlayerHistoryDb, playerId: string, to
     db.clubMatchRegistration.count({ where: { playerId } }),
     db.limitedTrainingRegistration.count({ where: { playerId } }),
     db.partnerDiscountUsage.count({ where: { playerId } }),
-    db.trainingOptOut.count({ where: { playerId } }),
+    db.trainingOptOut.count({
+      where: {
+        playerId,
+        OR: [
+          // A limited training ("limited_event") and a check-in training (no reason) write default
+          // opt-outs for every player in scope. A saved opt-out always has injury, sick or other.
+          { reasonCode: { not: null, notIn: ["limited_event"] } },
+          { reasonText: { not: null } },
+          { trainingDate: { lte: todayDate } },
+        ],
+      },
+    }),
     db.paymentLog.count({ where: { playerId } }),
     db.irisPayment.count({ where: { playerId } }),
     db.paymentWaiver.count({ where: { playerId } }),

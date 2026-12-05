@@ -9,7 +9,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TARGET_DELETED_ERROR = "Групата за треньори вече не съществува. Затворете прозореца, отворете го отново и изберете друга група.";
+const TARGET_DELETED_ERROR = "Групата за треньори вече не съществува. Изберете друга група.";
 
 const isCoachGroupIdOrNull = (value: unknown): value is string | null =>
   value === null || (typeof value === "string" && UUID_REGEX.test(value));
@@ -51,7 +51,7 @@ export async function PATCH(
     }
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
       // The target coach group was deleted after the check in the transaction.
-      return NextResponse.json({ error: TARGET_DELETED_ERROR }, { status: 409 });
+      return NextResponse.json({ error: TARGET_DELETED_ERROR, code: "target_missing" }, { status: 409 });
     }
     if (isConcurrentChangeError(error)) {
       return NextResponse.json({ error: CONCURRENT_CHANGE_ERROR }, { status: 409 });

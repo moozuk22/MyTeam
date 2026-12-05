@@ -1,10 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { CoachGroupTrainingGroupsMove, trainingGroupMoveBody, isNoLongerInCoachGroup } from "./CoachGroupTrainingGroupsMove";
+import { CoachGroupTrainingGroupsMove, trainingGroupMoveBody, isNoLongerInCoachGroup, isTargetGone } from "./CoachGroupTrainingGroupsMove";
 
 const coachGroups = [{ id: "old", name: "Иван" }, { id: "new", name: "Мария" }];
 const render = (trainingGroups: { id: string; name: string }[]) => renderToStaticMarkup(
-  <CoachGroupTrainingGroupsMove clubId="club" coachGroupId="old" coachGroups={coachGroups} trainingGroups={trainingGroups} onMoved={() => {}} />,
+  <CoachGroupTrainingGroupsMove clubId="club" coachGroupId="old" coachGroups={coachGroups} trainingGroups={trainingGroups} onMoved={() => {}} onTargetGone={() => {}} />,
 );
 
 it("offers the other coach groups and the club level, not the group that is deleted", () => {
@@ -37,5 +37,12 @@ it("drops a training group from the list only when another admin already moved i
 
 it("drops a training group from the list when another admin deleted it, but not when the target is gone", () => {
   expect(isNoLongerInCoachGroup(404, { code: "training_group_missing" })).toBe(true);
-  expect(isNoLongerInCoachGroup(404, { error: "Групата за треньори не е намерена." })).toBe(false);
+  expect(isNoLongerInCoachGroup(404, { code: "target_missing" })).toBe(false);
+});
+
+it("asks for a new coach group list when the target coach group is gone", () => {
+  expect(isTargetGone(404, { code: "target_missing" })).toBe(true);
+  expect(isTargetGone(409, { code: "target_missing" })).toBe(true);
+  expect(isTargetGone(409, { code: "already_moved" })).toBe(false);
+  expect(isTargetGone(409, { error: "Опитайте отново" })).toBe(false);
 });

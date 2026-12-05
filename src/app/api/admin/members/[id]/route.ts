@@ -482,15 +482,17 @@ export async function PATCH(
     if (action === "delete_permanently") {
       // Deleting cascades to match attendance, registrations, discounts and payments, and unlinks
       // training rows (SET NULL), so only players without history may go.
-      let outcome: "deleted" | "history" | "missing" | "active";
+      let outcome: "deleted" | "history" | "missing" | "active" | "forbidden";
       try {
         outcome = await withPrismaPoolRetry(() => prisma.$transaction(async (tx) => {
           // 1. Lock the player first. A new row that points to the player needs a key-share lock on
           //    it (FK), so after this no new attendance row can arrive, and rows from transactions
           //    that were still open are committed and visible to the next statements.
-          const locked = await tx.$queryRaw<{ id: string; is_active: boolean }[]>`SELECT id, is_active FROM players WHERE id = ${id}::uuid FOR UPDATE`;
+          const locked = await tx.$queryRaw<{ id: string; is_active: boolean; club_id: string }[]>`SELECT id, is_active, club_id FROM players WHERE id = ${id}::uuid FOR UPDATE`;
           // Another request deleted the player after the check above.
           if (!locked.length) return "missing" as const;
+          // The player can move to another club after the access check above: check the locked club.
+          if (!canAccessTrainingClub(session, locked[0].club_id)) return "forbidden" as const;
           // Only a deactivated player can be deleted permanently (the UI offers it only for them).
           if (locked[0].is_active) return "active" as const;
           // 2. Most refusals stop here, without locking a long attendance history.
@@ -516,6 +518,7 @@ export async function PATCH(
       }
 
       if (outcome === "missing") return NextResponse.json({ error: "Състезателят не е намерен." }, { status: 404 });
+      if (outcome === "forbidden") return NextResponse.json({ error: "Нямате достъп до този клуб." }, { status: 403 });
       if (outcome === "active") {
         return NextResponse.json({ error: "Състезателят е активен. Деактивирайте го, преди да го изтриете завинаги.", code: "active" }, { status: 409 });
       }

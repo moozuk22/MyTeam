@@ -11,6 +11,11 @@ export function isNoLongerInCoachGroup(status: number, data: unknown) {
   return (status === 409 && code === "already_moved") || (status === 404 && code === "training_group_missing");
 }
 
+/** True when the target coach group was deleted: the panel loads the coach groups again. */
+export function isTargetGone(status: number, data: unknown) {
+  return (status === 404 || status === 409) && (data as { code?: unknown } | null)?.code === "target_missing";
+}
+
 /** The request body: the target, and the coach group the training group must still be in. */
 export function trainingGroupMoveBody(selected: string, fromCoachGroupId: string) {
   return { coachGroupId: selected === CLUB_LEVEL ? null : selected, fromCoachGroupId };
@@ -26,12 +31,14 @@ export function CoachGroupTrainingGroupsMove({
   coachGroups,
   trainingGroups,
   onMoved,
+  onTargetGone,
 }: {
   clubId: string;
   coachGroupId: string;
   coachGroups: { id: string; name: string }[];
   trainingGroups: LinkedTrainingGroup[];
   onMoved: (trainingGroupId: string) => void;
+  onTargetGone: () => void;
 }) {
   const targets = coachGroups.filter((group) => group.id !== coachGroupId);
   const [selected, setSelected] = useState<Record<string, string>>({});
@@ -58,6 +65,15 @@ export function CoachGroupTrainingGroupsMove({
         onMoved(trainingGroup.id);
         setError(typeof data?.error === "string" ? data.error : "Тренировъчната група вече е преместена.");
         return;
+      }
+      if (isTargetGone(response.status, data)) {
+        // Remove the deleted target from the choice and load the coach groups again.
+        setSelected((previous) => {
+          const next = { ...previous };
+          delete next[trainingGroup.id];
+          return next;
+        });
+        onTargetGone();
       }
       if (!response.ok) throw new Error(typeof data?.error === "string" ? data.error : "Грешка при преместване на групата.");
       onMoved(trainingGroup.id);

@@ -84,6 +84,12 @@ it.each([
   expect((await response.json()).error).toContain(message);
 });
 
+it("marks a deleted target coach group, so the panel loads the coach groups again", async () => {
+  m.move.mockRejectedValue(new Prisma.PrismaClientKnownRequestError("fk", { code: "P2003", clientVersion: "test" }));
+  const response = await PATCH(request({ coachGroupId: target, fromCoachGroupId: source }), context);
+  expect((await response.json()).code).toBe("target_missing");
+});
+
 it("marks the refusal when another admin already moved the training group", async () => {
   m.move.mockRejectedValue(new TrainingGroupMoveError(TRAINING_GROUP_ALREADY_MOVED_ERROR, 409, "already_moved"));
   const response = await PATCH(request({ coachGroupId: target, fromCoachGroupId: source }), context);

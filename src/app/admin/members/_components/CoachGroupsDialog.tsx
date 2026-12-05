@@ -389,6 +389,7 @@ export function CoachGroupsDialog({
                         coachGroupId={group.id}
                         coachGroups={coachGroups}
                         trainingGroups={blockedDelete.trainingGroups}
+                        onTargetGone={() => void loadCoachGroups()}
                         onMoved={(trainingGroupId) => {
                           setCoachGroupCreateError("");
                           onTrainingGroupsMoved();
