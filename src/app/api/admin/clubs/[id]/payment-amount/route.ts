@@ -1,3 +1,4 @@
+import { publishTrainingGroupsChanged } from "@/lib/trainingGroupEvents";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyAdminToken } from "@/lib/adminAuth";
 import { FeeSettingsError, updateClubFees } from "@/lib/clubFees";
@@ -18,7 +19,10 @@ async function handle(request: NextRequest, params: Promise<{ id: string }>, pre
   try {
     const body = preview ? { preview: true } : await request.json();
     deletesCoachGroup = Boolean(body && typeof body === "object" && (body as { deleteGroupId?: unknown }).deleteGroupId);
-    return NextResponse.json(await updateClubFees(id, body));
+    const result = await updateClubFees(id, body);
+    // A saved coach group delete changes the group lists on other open pages.
+    if (deletesCoachGroup && (body as { preview?: unknown }).preview !== true) publishTrainingGroupsChanged(id);
+    return NextResponse.json(result);
   } catch (error) {
     // The fee window also deletes a coach group, so it uses the same errors as the coach-groups DELETE route.
     const handled = deletesCoachGroup ? coachGroupDeleteErrorResponse(error, session.roles.includes("admin")) : null;

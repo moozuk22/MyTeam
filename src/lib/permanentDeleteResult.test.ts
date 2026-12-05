@@ -3,7 +3,9 @@ import { permanentDeleteResult } from "./permanentDeleteResult";
 
 it.each([
   [200, {}, "removed"],
-  [404, {}, "removed"],
+  [404, { code: "missing" }, "removed"],
+  [404, {}, "refused"],
+  [404, { error: "Not Found" }, "refused"],
   [409, { code: "history" }, "history"],
   [409, { code: "active" }, "active"],
   [409, { error: "retry" }, "failed"],

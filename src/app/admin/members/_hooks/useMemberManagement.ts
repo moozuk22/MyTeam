@@ -1,5 +1,6 @@
 "use client";
 
+import { permanentDeleteResult } from "@/lib/permanentDeleteResult";
 import type * as React from "react";
 import { playerFieldEnabled, parsePlayerWeight } from "@/lib/playerFields";
 import { useState, useEffect } from "react";
@@ -421,8 +422,8 @@ export function useMemberManagement({
         body: JSON.stringify({ action: "delete_permanently" }),
       });
       const data = await response.json().catch(() => ({}));
-      // 404: another request already deleted the player, so only remove it from the list.
-      if (!response.ok && response.status !== 404) {
+      // A 404 with code "missing": another request already deleted the player, so only remove it from the list.
+      if (permanentDeleteResult(response.status, data) !== "removed") {
         const message =
           typeof data?.error === "string" && data.error.trim()
             ? data.error.trim()

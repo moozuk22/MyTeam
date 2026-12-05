@@ -173,6 +173,7 @@ it("returns 404 when another request deleted the player first", async () => {
   m.lock.mockResolvedValueOnce([]);
   const response = await PATCH(request(), context);
   expect(response.status).toBe(404);
+  expect((await response.json()).code).toBe("missing");
   expect(m.deletePlayer).not.toHaveBeenCalled();
 });
 
@@ -238,4 +239,11 @@ it.each([
   expect(response.status).toBe(409);
   expect((await response.json()).code).toBe("history");
   expect(m.deletePlayer).not.toHaveBeenCalled();
+});
+
+it("marks a player that does not exist before the delete starts", async () => {
+  m.player.mockResolvedValueOnce(null);
+  const response = await PATCH(request(), context);
+  expect(response.status).toBe(404);
+  expect((await response.json()).code).toBe("missing");
 });

@@ -61,6 +61,16 @@ The request sends `fromCoachGroupId` to identify the coach group in the panel.
 A repeat move to the same target succeeds without a change. After a successful
 move, the page reloads the training groups.
 
+Other open members pages of the club get the change through server-sent events
+(`src/lib/trainingGroupEvents.ts` and
+`GET /api/admin/clubs/[id]/training-groups/events`). The server publishes an
+event after a real move and after a saved coach group delete, also from the fee
+window. A repeat move without a change does not publish. The page then loads the
+coach groups and the training groups again. If the **Групи за треньори** dialog is
+open, the dialog keeps its list and shows "Има промени в групите." with an
+**Обнови** button. The page loads the changes when the user selects the button or
+closes the dialog. After a lost connection, the page loads the lists one time.
+
 - If another administrator moved the training group first, the API returns
   `409` with `code: "already_moved"`. If the group was deleted, the API returns
   `404` with `code: "training_group_missing"`. In both cases, the panel removes

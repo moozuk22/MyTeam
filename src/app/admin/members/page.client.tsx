@@ -44,6 +44,7 @@ import {
 
 import { getCalendarDatesForMonth } from "./_utils/members-calendar";
 import { useCoachGroups } from "./_hooks/useCoachGroups";
+import { useTrainingGroupEvents } from "./_hooks/useTrainingGroupEvents";
 import { useMembersGuide } from "./_hooks/useMembersGuide";
 import { useClubNotifications } from "./_hooks/useClubNotifications";
 import { useMemberManagement } from "./_hooks/useMemberManagement";
@@ -389,6 +390,25 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
     openTrainingGroupEditModal,
     deleteSelectedTrainingGroup,
   } = trainingGroups;
+
+  // Another user moved a training group or deleted a coach group in this club.
+  // An open coach groups dialog keeps its list and shows a notice; otherwise the lists load again.
+  const [groupChangesPending, setGroupChangesPending] = useState(false);
+  const loadGroupChanges = () => {
+    setGroupChangesPending(false);
+    void loadCoachGroups();
+    // Same condition as the load in useTrainingGroups: only these views show training groups.
+    if (isCustomTrainingGroupMode || coachGroupId) void trainingGroups.loadCustomTrainingGroups();
+  };
+  useTrainingGroupEvents(clubId, isAdmin || isCoach, () => {
+    if (coachGroupManagement.coachGroupsPanelOpen) setGroupChangesPending(true);
+    else loadGroupChanges();
+  });
+  useEffect(() => {
+    // Load the changes that the dialog did not show when it closes.
+    if (!coachGroupManagement.coachGroupsPanelOpen && groupChangesPending) loadGroupChanges();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coachGroupManagement.coachGroupsPanelOpen, groupChangesPending]);
 
   const coachGroupAssignments = useCoachGroupAssignments({ setFeeAssignments, clubId, refreshMembersList });
 
@@ -1539,6 +1559,8 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
         isCoach={isCoach}
         clubId={clubId}
         refreshMembersList={refreshMembersList}
+        groupChangesPending={groupChangesPending}
+        onLoadGroupChanges={loadGroupChanges}
         onTrainingGroupsMoved={() => {
           // Same condition as the load in useTrainingGroups: only these views show training groups.
           if (isCustomTrainingGroupMode || coachGroupId) void trainingGroups.loadCustomTrainingGroups();

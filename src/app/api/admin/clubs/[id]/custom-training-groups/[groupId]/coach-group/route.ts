@@ -1,3 +1,4 @@
+import { publishTrainingGroupsChanged } from "@/lib/trainingGroupEvents";
 import { canAccessTrainingClub } from "@/lib/exercise/access";
 import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
@@ -46,6 +47,7 @@ export async function PATCH(
 
   try {
     const result = await moveTrainingGroupToCoachGroup(clubId, groupId, target, source);
+    if (result.moved) publishTrainingGroupsChanged(clubId);
     return NextResponse.json(result);
   } catch (error) {
     if (error instanceof TrainingGroupMoveError) {

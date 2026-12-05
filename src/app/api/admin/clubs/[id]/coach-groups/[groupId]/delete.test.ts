@@ -2,7 +2,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { Prisma } from "@prisma/client";
 
-const m = vi.hoisted(() => ({ session: vi.fn(), update: vi.fn(), trusted: vi.fn() }));
+const m = vi.hoisted(() => ({ session: vi.fn(), update: vi.fn(), trusted: vi.fn(), publish: vi.fn() }));
+vi.mock("@/lib/trainingGroupEvents", () => ({ publishTrainingGroupsChanged: m.publish }));
 vi.mock("@/lib/adminAuth", () => ({ verifyAdminToken: m.session }));
 vi.mock("@/lib/requestOrigin", () => ({ hasTrustedOrigin: m.trusted }));
 vi.mock("@/lib/db", () => ({ prisma: {} }));
@@ -32,6 +33,13 @@ beforeEach(() => {
 it("deletes a coach group without training groups", async () => {
   expect((await DELETE(request(), context)).status).toBe(200);
   expect(m.update).toHaveBeenCalledWith(club, { deleteGroupId: group });
+  expect(m.publish).toHaveBeenCalledWith(club);
+});
+
+it("does not publish when the delete is refused", async () => {
+  m.update.mockRejectedValue(refused());
+  await DELETE(request(), context);
+  expect(m.publish).not.toHaveBeenCalled();
 });
 
 it("gives an admin the training groups to move", async () => {

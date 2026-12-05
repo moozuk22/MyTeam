@@ -425,7 +425,8 @@ export async function PATCH(
     );
 
     if (!playerExists) {
-      return NextResponse.json({ error: "Player not found" }, { status: 404 });
+      // code "missing": the player does not exist, so a client can remove it from its list.
+      return NextResponse.json({ error: "Player not found", code: "missing" }, { status: 404 });
     }
 
     if (!canAccessTrainingClub(session, playerExists.clubId)) return NextResponse.json({ error: "Нямате достъп до този клуб." }, { status: 403 });
@@ -522,7 +523,7 @@ export async function PATCH(
         throw error;
       }
 
-      if (outcome === "missing") return NextResponse.json({ error: "Състезателят не е намерен." }, { status: 404 });
+      if (outcome === "missing") return NextResponse.json({ error: "Състезателят не е намерен.", code: "missing" }, { status: 404 });
       if (outcome === "forbidden") return NextResponse.json({ error: "Нямате достъп до този клуб." }, { status: 403 });
       if (outcome === "active") {
         return NextResponse.json({ error: "Състезателят е активен. Деактивирайте го, преди да го изтриете завинаги.", code: "active" }, { status: 409 });

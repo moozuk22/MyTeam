@@ -118,8 +118,9 @@ second check or wait for the delete.
   returns `409` with a retry message.
 - If the transaction cannot start because all database connections are in use,
   the API logs the error and returns `500`.
-- If another request deleted the player first, the API returns `404`. The page
-  removes the player from the list.
+- If another request deleted the player first, the API returns `404` with
+  `code: "missing"`. The page removes the player from the list. A `404` without
+  this code does not remove the player.
 
 In a bulk delete, the page shows separate messages for players with history,
 players that are active again, players that a retry can delete (`409` without a

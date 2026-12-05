@@ -2,7 +2,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { Prisma } from "@prisma/client";
 
-const m = vi.hoisted(() => ({ session: vi.fn(), move: vi.fn(), trusted: vi.fn(), clubAccess: vi.fn() }));
+const m = vi.hoisted(() => ({ session: vi.fn(), move: vi.fn(), trusted: vi.fn(), clubAccess: vi.fn(), publish: vi.fn() }));
+vi.mock("@/lib/trainingGroupEvents", () => ({ publishTrainingGroupsChanged: m.publish }));
 vi.mock("@/lib/exercise/access", () => ({ canAccessTrainingClub: m.clubAccess }));
 vi.mock("@/lib/adminAuth", () => ({ verifyAdminToken: m.session }));
 vi.mock("@/lib/requestOrigin", () => ({ hasTrustedOrigin: m.trusted }));
@@ -105,4 +106,16 @@ it("rejects a session without access to the club before it moves anything", asyn
   expect((await PATCH(request({ coachGroupId: target, fromCoachGroupId: source }), context)).status).toBe(403);
   expect(m.clubAccess).toHaveBeenCalledWith(expect.objectContaining({ roles: ["admin", "coach"] }), club);
   expect(m.move).not.toHaveBeenCalled();
+});
+
+it("publishes a live update only after a real move", async () => {
+  await PATCH(request({ coachGroupId: target, fromCoachGroupId: source }), context);
+  expect(m.publish).toHaveBeenCalledWith(club);
+  m.publish.mockClear();
+  // A repeated move to the same target changes nothing.
+  m.move.mockResolvedValue({ id: group, coachGroupId: target, moved: false });
+  await PATCH(request({ coachGroupId: target, fromCoachGroupId: target }), context);
+  m.move.mockRejectedValue(new TrainingGroupMoveError(TRAINING_GROUP_ALREADY_MOVED_ERROR, 409, "already_moved"));
+  await PATCH(request({ coachGroupId: target, fromCoachGroupId: source }), context);
+  expect(m.publish).not.toHaveBeenCalled();
 });

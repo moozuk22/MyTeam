@@ -3,7 +3,8 @@ import { NextRequest } from "next/server";
 import { Prisma } from "@prisma/client";
 import { PATCH } from "./route";
 import { FeeSettingsError, coachGroupHasTrainingGroupsMessage, COACH_GROUP_CHANGED_ERROR } from "@/lib/clubFees";
-const mocks = vi.hoisted(() => ({ verifyAdminToken: vi.fn(), updateClubFees: vi.fn() }));
+const mocks = vi.hoisted(() => ({ verifyAdminToken: vi.fn(), updateClubFees: vi.fn(), publish: vi.fn() }));
+vi.mock("@/lib/trainingGroupEvents", () => ({ publishTrainingGroupsChanged: mocks.publish }));
 vi.mock("@/lib/adminAuth", () => ({ verifyAdminToken: mocks.verifyAdminToken }));
 vi.mock("@/lib/clubFees", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/clubFees")>(), updateClubFees: mocks.updateClubFees }));
 function request() {
@@ -81,5 +82,26 @@ describe("request checks", () => {
     mocks.verifyAdminToken.mockResolvedValue({ roles: ["coach"], defaultClubId: "club-2" });
     expect((await PATCH(request(), context)).status).toBe(403);
     expect(mocks.updateClubFees).not.toHaveBeenCalled();
+  });
+});
+
+describe("live updates after a coach group delete from the fee window", () => {
+  const context = { params: Promise.resolve({ id: "club-1" }) };
+  const save = (body: unknown) => new NextRequest("http://localhost/api/admin/clubs/club-1/payment-amount", {
+    method: "PATCH", headers: { cookie: "admin_session=test", "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  beforeEach(() => mocks.verifyAdminToken.mockResolvedValue({ roles: ["admin"] }));
+
+  it("publishes after the delete is saved", async () => {
+    expect((await PATCH(save({ deleteGroupId: "group-1" }), context)).status).toBe(200);
+    expect(mocks.publish).toHaveBeenCalledWith("club-1");
+  });
+
+  it("does not publish for a fee edit, a preview, or a refused delete", async () => {
+    await PATCH(save({ paymentAmount: "21" }), context);
+    await PATCH(save({ deleteGroupId: "group-1", preview: true }), context);
+    mocks.updateClubFees.mockRejectedValueOnce(new FeeSettingsError("refused", 409));
+    await PATCH(save({ deleteGroupId: "group-1" }), context);
+    expect(mocks.publish).not.toHaveBeenCalled();
   });
 });

@@ -42,6 +42,9 @@ type CoachGroupsDialogProps = {
   refreshMembersList: () => Promise<void>;
   /** Loads the training groups again, so the schedule and lists show the new coach group. */
   onTrainingGroupsMoved: () => void;
+  /** Another user changed the groups while the dialog was open. */
+  groupChangesPending: boolean;
+  onLoadGroupChanges: () => void;
 };
 
 export function CoachGroupsDialog({
@@ -52,6 +55,8 @@ export function CoachGroupsDialog({
   clubId,
   refreshMembersList,
   onTrainingGroupsMoved,
+  groupChangesPending,
+  onLoadGroupChanges,
 }: CoachGroupsDialogProps) {
   const {
     coachGroupsPanelOpen,
@@ -125,6 +130,17 @@ export function CoachGroupsDialog({
               </button>
             </h2>
             <div className="amp-modal-body">
+              {groupChangesPending && (
+                <div
+                  role="status"
+                  style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px", justifyContent: "space-between", marginBottom: "12px", padding: "8px 12px", borderRadius: "8px", border: "1px solid rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.04)" }}
+                >
+                  <span className="amp-confirm-text" style={{ margin: 0, minWidth: 0 }}>Има промени в групите.</span>
+                  <button type="button" className="amp-btn amp-btn--ghost" onClick={onLoadGroupChanges}>
+                    Обнови
+                  </button>
+                </div>
+              )}
               {/* Create form */}
               <div style={{ display: "flex", gap: "8px", marginBottom: "16px" }}>
                 <input

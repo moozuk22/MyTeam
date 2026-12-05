@@ -1,3 +1,4 @@
+import { publishTrainingGroupsChanged } from "@/lib/trainingGroupEvents";
 import { updateClubFees } from "@/lib/clubFees";
 import { coachGroupDeleteErrorResponse } from "@/lib/coachGroupDeleteResponse";
 import { canAccessTrainingClub } from "@/lib/exercise/access";
@@ -90,6 +91,7 @@ export async function DELETE(
 
   try {
     await updateClubFees(clubId, { deleteGroupId: groupId });
+    publishTrainingGroupsChanged(clubId);
     return NextResponse.json({ success: true });
   } catch (error) {
     const handled = coachGroupDeleteErrorResponse(error, session.roles.includes("admin"));
