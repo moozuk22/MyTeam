@@ -70,6 +70,11 @@ coach groups and the training groups again. If the **Групи за трень�
 open, the dialog keeps its list and shows "Има промени в групите." with an
 **Обнови** button. The page loads the changes when the user selects the button or
 closes the dialog. After a lost connection, the page loads the lists one time.
+The page loads the lists in the background: it shows no skeleton, and it keeps
+the current lists until the new data arrives or if the load fails. A new live
+update aborts an earlier live update. Only the latest load for the current club
+and coach-group view changes the page (`src/lib/requestGate.ts`). A load that a
+user action waits for is never aborted, and its caller still gets its data.
 
 - If another administrator moved the training group first, the API returns
   `409` with `code: "already_moved"`. If the group was deleted, the API returns

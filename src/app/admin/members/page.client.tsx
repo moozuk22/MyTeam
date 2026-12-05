@@ -396,9 +396,10 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
   const [groupChangesPending, setGroupChangesPending] = useState(false);
   const loadGroupChanges = () => {
     setGroupChangesPending(false);
-    void loadCoachGroups();
+    // Background loads: no skeleton, and the current lists stay until the new data arrives.
+    void loadCoachGroups({ background: true });
     // Same condition as the load in useTrainingGroups: only these views show training groups.
-    if (isCustomTrainingGroupMode || coachGroupId) void trainingGroups.loadCustomTrainingGroups();
+    if (isCustomTrainingGroupMode || coachGroupId) void trainingGroups.loadCustomTrainingGroups(undefined, { background: true });
   };
   useTrainingGroupEvents(clubId, isAdmin || isCoach, () => {
     if (coachGroupManagement.coachGroupsPanelOpen) setGroupChangesPending(true);
