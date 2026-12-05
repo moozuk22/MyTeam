@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createRequestGate } from "@/lib/requestGate";
 import { type CoachGroup } from "../_types/members-page-types";
 import { sortByName } from "../_utils/members-page-utils";
 
@@ -33,11 +34,21 @@ export function useCoachGroups({ clubId }: CoachGroupsOptions) {
 
   const [coachGroupEditError, setCoachGroupEditError] = useState("");
 
-  const loadCoachGroups = async (): Promise<CoachGroup[]> => {
+  // A late load for the current club does not replace newer data (see createRequestGate).
+  const requestGate = useRef(createRequestGate());
+  const currentClubId = useRef(clubId);
+  useEffect(() => {
+    currentClubId.current = clubId;
+  }, [clubId]);
+
+  /** `background`: a live update. It aborts an earlier live update and keeps the list if it fails. */
+  const loadCoachGroups = async (options: { background?: boolean } = {}): Promise<CoachGroup[]> => {
     if (!clubId) return [];
+    const request = requestGate.current.start(clubId, options);
     try {
       const response = await fetch(`/api/admin/clubs/${encodeURIComponent(clubId)}/coach-groups`, {
         cache: "no-store",
+        signal: request.signal,
       });
       if (!response.ok) return [];
       const payload: unknown = await response.json();
@@ -54,7 +65,7 @@ export function useCoachGroups({ clubId }: CoachGroupsOptions) {
             .filter((g) => g.id && g.name)
         : [];
       const sortedGroups = sortByName(groups);
-      setCoachGroups(sortedGroups);
+      if (request.apply(currentClubId.current)) setCoachGroups(sortedGroups);
       return sortedGroups;
     } catch {
       return [];

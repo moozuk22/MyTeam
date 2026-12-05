@@ -37,14 +37,15 @@ export async function reconcileCompetition(tx: Pick<typeof prisma, "clubMatchReg
   }
   await tx.clubMatchRegistration.deleteMany({ where: { matchId: match.id, ...(match.maxSpots === null ? {} : { playerId: { notIn: [...eligibleIds] } }) } });
   if (match.maxSpots !== null) {
-    await tx.clubMatchPlayer.updateMany({ where: { matchId: match.id }, data: { present: false, reasonCode: null, reasonText: null } });
+    // These writes reset rows to the registration state, so they also clear the saved-decision mark.
+    await tx.clubMatchPlayer.updateMany({ where: { matchId: match.id }, data: { present: false, reasonCode: null, reasonText: null, decidedAt: null } });
     const confirmedIds = valid.slice(0, match.maxSpots).map((row) => row.playerId);
     if (confirmedIds.length) {
       await tx.clubMatchPlayer.createMany({ data: confirmedIds.map((playerId) => ({ matchId: match.id, playerId, present: true })), skipDuplicates: true });
-      await tx.clubMatchPlayer.updateMany({ where: { matchId: match.id, playerId: { in: confirmedIds } }, data: { present: true, reasonCode: null, reasonText: null } });
+      await tx.clubMatchPlayer.updateMany({ where: { matchId: match.id, playerId: { in: confirmedIds } }, data: { present: true, reasonCode: null, reasonText: null, decidedAt: null } });
     }
   } else if (previousLimit !== null) {
-    await tx.clubMatchPlayer.updateMany({ where: { matchId: match.id }, data: { present: true, reasonCode: null, reasonText: null } });
+    await tx.clubMatchPlayer.updateMany({ where: { matchId: match.id }, data: { present: true, reasonCode: null, reasonText: null, decidedAt: null } });
   }
   return notices;
 }
@@ -114,10 +115,10 @@ export async function changeCompetitionRegistration(input: { clubId: string; mat
     const state = registrationState(after.map((r) => r.playerId), player.id, match.maxSpots);
     const notices: CompetitionNotice[] = [];
     if (changed) {
-      await tx.clubMatchPlayer.upsert({ where: { matchId_playerId: { matchId: match.id, playerId: player.id } }, create: { matchId: match.id, playerId: player.id, present: state.isConfirmed }, update: { present: state.isConfirmed, reasonCode: null, reasonText: null } });
+      await tx.clubMatchPlayer.upsert({ where: { matchId_playerId: { matchId: match.id, playerId: player.id } }, create: { matchId: match.id, playerId: player.id, present: state.isConfirmed }, update: { present: state.isConfirmed, reasonCode: null, reasonText: null, decidedAt: null } });
       for (const row of after.slice(0, match.maxSpots)) {
         if (!before.slice(0, match.maxSpots).some((r) => r.playerId === row.playerId) && row.playerId !== player.id) {
-          await tx.clubMatchPlayer.upsert({ where: { matchId_playerId: { matchId: match.id, playerId: row.playerId } }, create: { matchId: match.id, playerId: row.playerId, present: true }, update: { present: true, reasonCode: null, reasonText: null } });
+          await tx.clubMatchPlayer.upsert({ where: { matchId_playerId: { matchId: match.id, playerId: row.playerId } }, create: { matchId: match.id, playerId: row.playerId, present: true }, update: { present: true, reasonCode: null, reasonText: null, decidedAt: null } });
           notices.push({ playerId: row.playerId, type: "competition_promoted" });
         }
       }

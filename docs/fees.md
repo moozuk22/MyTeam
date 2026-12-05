@@ -24,7 +24,76 @@ The **Месечна такса** settings show club and group fees, personal fe
 
 The bulk coach-group membership modal loads a fee/membership snapshot in one request when opened. Selecting or deselecting a player computes the resulting fee in the browser and immediately shows any required billing-group choice in that same modal. Personal fees are explicitly marked as preserved. No checkbox change makes a server request. Save remains disabled until local conflicts are resolved, then sends assignments and billing choices together with the snapshot revision. The backend revalidates everything. A rejected save displays instructions and refreshes the snapshot; it no longer automatically opens a different modal. A manual fee-review button handles conflicts elsewhere in the club.
 
-Fee changes, individual/bulk membership assignments, and group deletion validate the resulting effective prices. Conflicting changes require choices before the transaction writes anything. Deleting a selected group clears its selection; if remaining groups conflict, resolve their choices in the same modal before deletion. Removing a personal override also requires resolving any group conflict. Moving a member to another club requires removing existing group memberships first.
+Fee changes, membership assignments, and group deletion check the effective fee.
+If there is a conflict, make the required choices before the transaction can
+write changes. Deleting a selected group clears its selection. If remaining
+groups conflict, resolve their choices in the same dialog before deletion.
+Removing a personal fee also requires a choice if the groups conflict. Remove
+existing group memberships before moving a member to another club.
+
+**Delete a coach group**
+
+A coach group with training groups cannot be deleted. The API returns `409`
+and the database foreign key uses `NO ACTION`. In **Групи за треньори**, an
+administrator can move each training group to another coach group or to the club
+level. A coach who tries to delete a coach group with training groups gets a
+message to ask an administrator. A club delete still removes all its groups.
+
+- If another request adds a training group during the delete, the foreign key
+  `club_custom_training_groups_coach_group_id_fkey` blocks the delete. The API
+  returns `409` and asks the user to reopen the dialog and try again.
+- For other foreign key errors or concurrent changes, the API returns `409`
+  with a general retry message. This includes deadlocks and serialization
+  failures. The server logs each foreign key error.
+- The fee window uses the same responses for `PATCH /payment-amount` with
+  `deleteGroupId`. The route checks the request origin and club access. The fee
+  window has no move list. If training groups block the delete, the message tells
+  an administrator to close the window and move them in **Групи за треньори**.
+
+**Move a training group**
+
+The move changes only `coach_group_id`. Players, training sessions, attendance,
+and matches stay with the training group. Players keep their coach-group
+memberships. Coaches in the target coach group get access to the training group,
+its training sessions, and its attendance history. Coaches in the former coach
+group lose that access.
+
+The move route checks the administrator role, the request origin, and club access.
+The request sends `fromCoachGroupId` to identify the coach group in the panel.
+A repeat move to the same target succeeds without a change. After a successful
+move, the page reloads the training groups.
+
+Other open members pages of the club get the change through server-sent events
+(`src/lib/trainingGroupEvents.ts` and
+`GET /api/admin/clubs/[id]/training-groups/events`). The server publishes an
+event after a real move and after a saved coach group delete, also from the fee
+window. A repeat move without a change does not publish. The page then loads the
+coach groups, the training groups, and the members list again. If the
+**Групи за треньори** dialog is open, the dialog keeps its list and shows
+"Има промени в групите." with an **Обнови** button. The page loads the changes
+when the user selects the button or closes the dialog. **Обнови** also closes an
+open move list, because it can show training groups that another user moved.
+The user's own move or delete in the dialog also sends an event. For 3 seconds
+after such a change starts or ends, the page loads the lists without the notice.
+A change of club clears the notice. After a lost connection, the page loads the
+lists one time.
+The page loads the lists in the background: it shows no skeleton, and it keeps
+the current lists until the new data arrives or if the load fails. A new live
+update aborts an earlier live update. A late response does not replace a newer
+response, and a response for another club or coach-group view is ignored
+(`src/lib/requestGate.ts`). This applies to the coach groups, the training
+groups, and the members list. A newer load that fails or is aborted does not block
+an earlier response. A load that a user action waits for is never aborted, and
+its caller still gets its data.
+
+- If another administrator moved the training group first, the API returns
+  `409` with `code: "already_moved"`. If the group was deleted, the API returns
+  `404` with `code: "training_group_missing"`. In both cases, the panel removes
+  the row, reloads the lists, and shows the message.
+- If the target coach group is missing, the API returns `404` with
+  `code: "target_missing"`. If it is deleted during the move, the API can return
+  `409` with the same code. The panel clears the choice, reloads the coach
+  groups, and asks the administrator to select a different group.
 
 The fee service locks the club row and uses a serializable transaction. Modal saves include a revision of the settings they loaded; stale saves are rejected with instructions to reopen the modal. Bulk assignments are atomic rather than sequential per-player saves.
 

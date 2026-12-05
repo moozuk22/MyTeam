@@ -3,7 +3,8 @@
 import { customTrainingGroupCoachScopeKey } from "../_utils/training-session-scope";
 
 import type * as React from "react";
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { createRequestGate } from "@/lib/requestGate";
 import {
   CUSTOM_TRAINING_GROUP_COLOR_PALETTE,
   isCustomTrainingGroupPaletteColor,
@@ -236,9 +237,24 @@ export function useTrainingGroups({
     }
   };
 
-  const loadCustomTrainingGroups = useCallback(async (target?: Schedule2Group): Promise<CustomTrainingGroup[]> => {
+  // A late list load does not replace newer data, and a load for another view is ignored.
+  const customGroupsGate = useRef(createRequestGate());
+  const currentCustomGroupsScope = useRef(`${clubId}|${coachGroupId}`);
+  useEffect(() => {
+    currentCustomGroupsScope.current = `${clubId}|${coachGroupId}`;
+  }, [clubId, coachGroupId]);
+
+  /**
+   * `target`: one Schedule 2 group, returned without a page update.
+   * `background`: a live update. It shows no skeleton, aborts an earlier live update, and keeps
+   * the current lists if it fails. The caller of any load always gets the data that it fetched.
+   */
+  const loadCustomTrainingGroups = useCallback(async (target?: Schedule2Group, options: { background?: boolean } = {}): Promise<CustomTrainingGroup[]> => {
     if (!clubId) return [];
-    if (!target) setTrainingScheduleGroupsLoading(true);
+    const background = !target && options.background === true;
+    const request = target ? null : customGroupsGate.current.start(`${clubId}|${coachGroupId}`, { background });
+    const apply = () => request !== null && request.apply(currentCustomGroupsScope.current);
+    if (!target && !background) setTrainingScheduleGroupsLoading(true);
     try {
       const search = new URLSearchParams();
       const scope = target ? target.coachGroupId : coachGroupId;
@@ -248,6 +264,7 @@ export function useTrainingGroups({
         `/api/admin/clubs/${encodeURIComponent(clubId)}/custom-training-groups${search.size ? `?${search.toString()}` : ""}`,
         {
           cache: "no-store",
+          signal: request?.signal,
         },
       );
       if (!response.ok) {
@@ -308,9 +325,12 @@ export function useTrainingGroups({
         : [];
       const sortedGroups = sortByName(groups);
       if (target) return sortedGroups;
-      const colorsResponse = await fetch(`/api/admin/clubs/${encodeURIComponent(clubId)}/custom-training-groups?colorsOnly=true`, { cache: "no-store" });
+      const colorsResponse = await fetch(`/api/admin/clubs/${encodeURIComponent(clubId)}/custom-training-groups?colorsOnly=true`, { cache: "no-store", signal: request?.signal });
       if (!colorsResponse.ok) throw new Error("Failed to load custom training group colors.");
-      setCustomTrainingGroupColors(await colorsResponse.json());
+      const colors = await colorsResponse.json();
+      // A newer applied load or another club or coach-group view: give the data to the caller only.
+      if (!apply()) return sortedGroups;
+      setCustomTrainingGroupColors(colors);
       setCustomTrainingGroups(sortedGroups);
       setSelectedTrainingGroupId((prev) => {
         if (prev && sortedGroups.some((group) => group.id === prev)) {
@@ -321,11 +341,13 @@ export function useTrainingGroups({
       return sortedGroups;
     } catch (error) {
       if (target) throw error;
+      // A live update keeps the current lists, and an old load does not clear newer data.
+      if (background || !apply()) return [];
       setCustomTrainingGroups([]);
       setSelectedTrainingGroupId("");
       return [];
     } finally {
-      if (!target) setTrainingScheduleGroupsLoading(false);
+      if (!target && !background) setTrainingScheduleGroupsLoading(false);
     }
   }, [clubId, coachGroupId]);
 

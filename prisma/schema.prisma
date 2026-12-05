@@ -199,7 +199,7 @@ model ClubCustomTrainingGroup {
   createdAt               DateTime                        @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt               DateTime                        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   club                    Club                            @relation(fields: [clubId], references: [id], onDelete: Cascade)
-  coachGroup              CoachGroup?                     @relation(fields: [coachGroupId], references: [id], onDelete: Cascade)
+  coachGroup              CoachGroup?                     @relation(fields: [coachGroupId], references: [id], onDelete: NoAction)
   players                 ClubCustomTrainingGroupPlayer[]
   matches                 ClubMatch[]
 
@@ -831,6 +831,7 @@ model ClubMatchPlayer {
   present Boolean @default(true)
   reasonCode String? @map("reason_code")
   reasonText String? @map("reason_text")
+  decidedAt DateTime? @map("decided_at") @db.Timestamptz(6)
   match ClubMatch @relation(fields: [matchId], references: [id], onDelete: Cascade)
   player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
 
@@ -1400,5 +1401,6 @@ model ClubMatchRegistration {
 
   @@unique([matchId, playerId])
   @@index([matchId, id])
+  @@index([playerId])
   @@map("club_match_registrations")
 }

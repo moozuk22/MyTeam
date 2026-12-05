@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { reconcilePausedCompetitions, notifyCompetitionMembers } from "@/lib/competitionRegistration";
 import { hasTrustedOrigin } from "@/lib/requestOrigin";
 import { canAccessTrainingClub } from "@/lib/exercise/access";
@@ -21,6 +22,8 @@ import {
 } from "@/lib/paymentStatus";
 import { isValidPhone, normalizePhone } from "@/lib/phone";
 import { parsePaymentAmount } from "@/lib/paymentAmount";
+import { CONCURRENT_CHANGE_ERROR, isConcurrentChangeError } from "@/lib/concurrentChange";
+import { playerHasHistory, PLAYER_HAS_HISTORY_ERROR } from "@/lib/playerHistory";
 
 
 export const runtime = "nodejs";
@@ -422,7 +425,8 @@ export async function PATCH(
     );
 
     if (!playerExists) {
-      return NextResponse.json({ error: "Player not found" }, { status: 404 });
+      // code "missing": the player does not exist, so a client can remove it from its list.
+      return NextResponse.json({ error: "Player not found", code: "missing" }, { status: 404 });
     }
 
     if (!canAccessTrainingClub(session, playerExists.clubId)) return NextResponse.json({ error: "Нямате достъп до този клуб." }, { status: 403 });
@@ -477,15 +481,54 @@ export async function PATCH(
     }
 
     if (action === "delete_permanently") {
-      await withPrismaPoolRetry(() => prisma.$transaction([
-        prisma.card.deleteMany({
-          where: { playerId: id },
-        }),
-        prisma.player.delete({
-          where: { id },
-        }),
-      ]));
+      // Deleting cascades to match attendance, registrations, discounts and payments, and unlinks
+      // training rows (SET NULL), so only players without history may go.
+      let outcome: "deleted" | "history" | "missing" | "active" | "forbidden";
+      try {
+        outcome = await withPrismaPoolRetry(() => prisma.$transaction(async (tx) => {
+          // 1. Lock the player first. A new row that points to the player needs a key-share lock on
+          //    it (FK), so after this no new attendance row can arrive, and rows from transactions
+          //    that were still open are committed and visible to the next statements.
+          const locked = await tx.$queryRaw<{ id: string; is_active: boolean; club_id: string; remaining_training_credits: number; last_payment_date: Date | null }[]>`
+            SELECT id, is_active, club_id, remaining_training_credits, last_payment_date FROM players WHERE id = ${id}::uuid FOR UPDATE`;
+          // Another request deleted the player after the check above.
+          if (!locked.length) return "missing" as const;
+          // The player can move to another club after the access check above: check the locked club.
+          if (!canAccessTrainingClub(session, locked[0].club_id)) return "forbidden" as const;
+          // Only a deactivated player can be deleted permanently (the UI offers it only for them).
+          if (locked[0].is_active) return "active" as const;
+          // Unused training credits and a payment date (also from before payment logs) are on the player row.
+          if (locked[0].remaining_training_credits > 0 || locked[0].last_payment_date) return "history" as const;
+          // 2. Most refusals stop here, without locking a long attendance history.
+          if (await playerHasHistory(tx, id)) return "history" as const;
+          // 3. A coach can save a decision on an existing roster row without touching the player row,
+          //    so lock those rows and check again: a save that ran first is visible to the check,
+          //    and a later save waits for the delete.
+          //    Opt-outs come first: attendance saves write the opt-out before the training row.
+          await tx.$queryRaw`SELECT id FROM training_opt_outs WHERE player_id = ${id}::uuid ORDER BY id FOR UPDATE`;
+          await tx.$queryRaw`SELECT id FROM training_session_players WHERE player_id = ${id}::uuid ORDER BY id FOR UPDATE`;
+          await tx.$queryRaw`SELECT match_id FROM club_match_players WHERE player_id = ${id}::uuid ORDER BY match_id FOR UPDATE`;
+          if (await playerHasHistory(tx, id)) return "history" as const;
+          await tx.card.deleteMany({ where: { playerId: id } });
+          await tx.player.delete({ where: { id } });
+          return "deleted" as const;
+        }, { timeout: 20000 }));
+      } catch (error) {
+        // An attendance save can take the same locks in the other order (deadlock), or hold them
+        // until the transaction times out (P2028). Nothing is written, so the user tries again.
+        // P2028 "Unable to start a transaction" means the connection pool is full: not a conflict, so it is not hidden.
+        const timedOut = error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2028"
+          && !error.message.includes("Unable to start a transaction");
+        if (timedOut || isConcurrentChangeError(error)) return NextResponse.json({ error: CONCURRENT_CHANGE_ERROR }, { status: 409 });
+        throw error;
+      }
 
+      if (outcome === "missing") return NextResponse.json({ error: "Състезателят не е намерен.", code: "missing" }, { status: 404 });
+      if (outcome === "forbidden") return NextResponse.json({ error: "Нямате достъп до този клуб." }, { status: 403 });
+      if (outcome === "active") {
+        return NextResponse.json({ error: "Състезателят е активен. Деактивирайте го, преди да го изтриете завинаги.", code: "active" }, { status: 409 });
+      }
+      if (outcome === "history") return NextResponse.json({ error: PLAYER_HAS_HISTORY_ERROR, code: "history" }, { status: 409 });
       return NextResponse.json({ success: true, id });
     }
 

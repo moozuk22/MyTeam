@@ -8,7 +8,7 @@ import MatchHistoryModal from "@/components/MatchHistoryModal";
 import FacebookBirthdayModal from "@/app/admin/members/_components/FacebookBirthdayModal";
 import MonthlyFeeModal from "@/app/admin/members/_components/MonthlyFeeModal";
 
-import { Suspense, useState, useEffect, useMemo } from "react";
+import { Suspense, useState, useEffect, useMemo, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import CoachMessageModal from "@/components/admin/CoachMessageModal";
 import SentMessageHistoryModal from "@/components/admin/SentMessageHistoryModal";
@@ -43,7 +43,10 @@ import {
 } from "./_types/members-page-types";
 
 import { getCalendarDatesForMonth } from "./_utils/members-calendar";
+import { loadMembersList } from "./_utils/loadMembersList";
+import { createRequestGate } from "@/lib/requestGate";
 import { useCoachGroups } from "./_hooks/useCoachGroups";
+import { groupChangeAction, useTrainingGroupEvents } from "./_hooks/useTrainingGroupEvents";
 import { useMembersGuide } from "./_hooks/useMembersGuide";
 import { useClubNotifications } from "./_hooks/useClubNotifications";
 import { useMemberManagement } from "./_hooks/useMemberManagement";
@@ -89,6 +92,7 @@ import { createTrainingAttendanceActions } from "./_actions/createTrainingAttend
 import { createClubMatchActions } from "./_actions/createClubMatchActions";
 import { createTrainingNoteActions } from "./_actions/createTrainingNoteActions";
 import { createReminderSettingsActions } from "./_actions/createReminderSettingsActions";
+import { permanentDeleteResult } from "@/lib/permanentDeleteResult";
 
 function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean }) {
   const dialogs = useBrowserDialogs();
@@ -234,24 +238,21 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
     [],
   );
 
-  const refreshMembersList = async () => {
-    try {
-      const params = new URLSearchParams();
-      if (clubId) params.set("clubId", clubId);
-      if (coachGroupId) params.set("coachGroupId", coachGroupId);
-      const endpoint = params.toString() ? `/api/admin/members?${params.toString()}` : "/api/admin/members";
-      const response = await fetch(endpoint, { cache: "no-store" });
-      if (!response.ok) {
-        return;
-      }
-      const data: unknown = await response.json();
-      const rawItems = Array.isArray(data) ? data : [];
-      const normalized: Member[] = rawItems.map((item) => normalizeMember(item));
-      setMembers(normalized);
-    } catch (error) {
-      console.error("Error refreshing members list:", error);
-    }
-  };
+  // A late members list for another club or coach-group view does not replace the list.
+  const membersGate = useRef(createRequestGate());
+  const membersScope = useRef(`${clubId}|${coachGroupId}`);
+  useEffect(() => {
+    membersScope.current = `${clubId}|${coachGroupId}`;
+  }, [clubId, coachGroupId]);
+  const refreshMembersList = (options: { background?: boolean } = {}) =>
+    loadMembersList({
+      clubId,
+      coachGroupId,
+      gate: membersGate.current,
+      currentScope: () => membersScope.current,
+      setMembers,
+      background: options.background,
+    });
 
   const coachGroupManagement = useCoachGroups({ clubId });
 
@@ -388,6 +389,39 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
     openTrainingGroupEditModal,
     deleteSelectedTrainingGroup,
   } = trainingGroups;
+
+  // Another user moved a training group or deleted a coach group in this club.
+  // An open coach groups dialog keeps its list and shows a notice; otherwise the lists load again.
+  const [groupChangesPending, setGroupChangesPending] = useState(false);
+  // The time of the user's own move or delete in the dialog. Its event must not show the notice.
+  const lastOwnGroupChangeAt = useRef(0);
+  const markOwnGroupChange = () => {
+    lastOwnGroupChangeAt.current = Date.now();
+  };
+  const loadGroupChanges = () => {
+    setGroupChangesPending(false);
+    // Background loads: no skeleton, and the current lists stay until the new data arrives.
+    void loadCoachGroups({ background: true });
+    // Same condition as the load in useTrainingGroups: only these views show training groups.
+    if (isCustomTrainingGroupMode || coachGroupId) void trainingGroups.loadCustomTrainingGroups(undefined, { background: true });
+    // A deleted coach group also changes the memberships on the member cards.
+    void refreshMembersList({ background: true });
+  };
+  useEffect(() => {
+    // A notice or an own change in another club does not apply to this club.
+    setGroupChangesPending(false);
+    lastOwnGroupChangeAt.current = 0;
+  }, [clubId]);
+  useTrainingGroupEvents(clubId, isAdmin || isCoach, () => {
+    const action = groupChangeAction(coachGroupManagement.coachGroupsPanelOpen, lastOwnGroupChangeAt.current, Date.now());
+    if (action === "notice") setGroupChangesPending(true);
+    else loadGroupChanges();
+  });
+  useEffect(() => {
+    // Load the changes that the dialog did not show when it closes.
+    if (!coachGroupManagement.coachGroupsPanelOpen && groupChangesPending) loadGroupChanges();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coachGroupManagement.coachGroupsPanelOpen, groupChangesPending]);
 
   const coachGroupAssignments = useCoachGroupAssignments({ setFeeAssignments, clubId, refreshMembersList });
 
@@ -1539,6 +1573,14 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
         isCoach={isCoach}
         clubId={clubId}
         refreshMembersList={refreshMembersList}
+        groupChangesPending={groupChangesPending}
+        onLoadGroupChanges={loadGroupChanges}
+        onOwnGroupChange={markOwnGroupChange}
+        onTrainingGroupsMoved={() => {
+          markOwnGroupChange();
+          // Same condition as the load in useTrainingGroups: only these views show training groups.
+          if (isCustomTrainingGroupMode || coachGroupId) void trainingGroups.loadCustomTrainingGroups();
+        }}
       />
       {trainingGroupDeleteConfirmOpen && (
         <ConfirmDeleteTrainingGroupModal
@@ -1779,6 +1821,9 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
             if (reactivatingMemberId || deletingPermanentMemberId) return;
             setInactiveActionError("");
             const failedNames: string[] = [];
+            const refusedNames: string[] = [];
+            const keptWithHistoryNames: string[] = [];
+            const stillActiveNames: string[] = [];
             try {
               for (const member of selectedMembers) {
                 setDeletingPermanentMemberId(member.id);
@@ -1788,19 +1833,33 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ action: "delete_permanently" }),
                   });
-                  if (!response.ok) {
-                    failedNames.push(member.fullName);
-                    continue;
-                  }
+                  const data = response.ok ? null : await response.json().catch(() => ({}));
+                  const result = permanentDeleteResult(response.status, data);
+                  if (result === "history") keptWithHistoryNames.push(member.fullName);
+                  else if (result === "active") stillActiveNames.push(member.fullName);
+                  else if (result === "refused") refusedNames.push(member.fullName);
+                  else if (result === "failed") failedNames.push(member.fullName);
+                  if (result !== "removed") continue;
                   setMembers((previous) => previous.filter((item) => item.id !== member.id));
                   setSelectedMember((previous) => (previous?.id === member.id ? null : previous));
                 } catch {
                   failedNames.push(member.fullName);
                 }
               }
-              if (failedNames.length > 0) {
-                setInactiveActionError(`Неуспешно изтриване: ${failedNames.join(", ")}. Опитай отново.`);
+              const messages: string[] = [];
+              if (keptWithHistoryNames.length > 0) {
+                messages.push(`Не са изтрити, защото имат история (присъствия, мачове, записвания, отстъпки или плащания), и остават деактивирани: ${keptWithHistoryNames.join(", ")}.`);
               }
+              if (stillActiveNames.length > 0) {
+                messages.push(`Не са изтрити, защото отново са активни. Деактивирайте ги, преди да ги изтриете: ${stillActiveNames.join(", ")}.`);
+              }
+              if (refusedNames.length > 0) {
+                messages.push(`Не са изтрити, защото данните им са променени или нямате достъп до тях: ${refusedNames.join(", ")}. Презаредете страницата.`);
+              }
+              if (failedNames.length > 0) {
+                messages.push(`Неуспешно изтриване: ${failedNames.join(", ")}. Опитай отново.`);
+              }
+              if (messages.length > 0) setInactiveActionError(messages.join(" "));
             } finally {
               setDeletingPermanentMemberId(null);
             }

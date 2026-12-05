@@ -48,6 +48,8 @@ describe("competition reservations", () => {
     queue = ["b"];
     expect(await changeCompetitionRegistration(input)).toMatchObject({ isConfirmed: false, waitlistPosition: 1 });
     expect(m.attendance.mock.calls[0][0].update.present).toBe(false);
+    // The registration sets the row, so it is not a decision saved in match attendance.
+    expect(m.attendance.mock.calls[0][0].update.decidedAt).toBeNull();
     expect(m.history.mock.calls[0][0]).toMatchObject({ type: "competition_registration", coachGroupId: "coach" });
   });
   it("promotes the first waiting member on cancellation and keeps recreation at the back", async () => {
@@ -99,7 +101,12 @@ describe("competition capacity changes", () => {
     queue = ["a", "b"];
     await reconcileCompetition(prisma, { ...match, maxSpots: null }, 1);
     expect(m.remove).toHaveBeenCalledWith({ where: { matchId: "match" } });
-    expect(m.attendanceMany).toHaveBeenCalledWith(expect.objectContaining({ data: { present: true, reasonCode: null, reasonText: null } }));
+    expect(m.attendanceMany).toHaveBeenCalledWith(expect.objectContaining({ data: { present: true, reasonCode: null, reasonText: null, decidedAt: null } }));
+  });
+  it("clears the saved-decision mark when the limit resets every roster row", async () => {
+    queue = ["a", "b"];
+    await reconcileCompetition(prisma, match, null);
+    for (const [args] of m.attendanceMany.mock.calls) expect(args.data.decidedAt).toBeNull();
   });
   it("validates limits and does not invent a registration for an unregistered member", () => {
     for (const value of [0, -1, 201, 1.5, "2", undefined]) expect(validCompetitionLimit(value)).toBe(false);

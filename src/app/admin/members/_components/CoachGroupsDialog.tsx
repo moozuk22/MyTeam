@@ -1,6 +1,9 @@
 "use client";
 
+import { Fragment, useEffect, useState } from "react";
 import { XIcon, PencilIcon } from "./members-page-icons";
+import type { LinkedTrainingGroup } from "@/lib/clubFees";
+import { CoachGroupTrainingGroupsMove } from "./CoachGroupTrainingGroupsMove";
 import { type CoachGroups } from "../_hooks/useCoachGroups";
 import { type ClubSettings } from "../_hooks/useClubSettings";
 
@@ -37,6 +40,13 @@ type CoachGroupsDialogProps = {
   isCoach: boolean;
   clubId: string;
   refreshMembersList: () => Promise<void>;
+  /** Loads the training groups again, so the schedule and lists show the new coach group. */
+  onTrainingGroupsMoved: () => void;
+  /** The user starts or ends a coach group delete or a training group move in the dialog. */
+  onOwnGroupChange: () => void;
+  /** Another user changed the groups while the dialog was open. */
+  groupChangesPending: boolean;
+  onLoadGroupChanges: () => void;
 };
 
 export function CoachGroupsDialog({
@@ -46,6 +56,10 @@ export function CoachGroupsDialog({
   isCoach,
   clubId,
   refreshMembersList,
+  onTrainingGroupsMoved,
+  onOwnGroupChange,
+  groupChangesPending,
+  onLoadGroupChanges,
 }: CoachGroupsDialogProps) {
   const {
     coachGroupsPanelOpen,
@@ -74,6 +88,15 @@ export function CoachGroupsDialog({
     setCoachGroupDeleteSaving,
   } = coachGroupManagement;
   const { setFeeAssignments, setFeeDeleteGroupId, setPaymentAmountModalOpen } = clubSettings;
+  // A delete refused because training groups still belong to the coach group.
+  const [blockedDelete, setBlockedDelete] = useState<{ coachGroupId: string; trainingGroups: LinkedTrainingGroup[] } | null>(null);
+  // The move list can be out of date after the dialog closes, so start again each time.
+  useEffect(() => {
+    if (!coachGroupsPanelOpen) setBlockedDelete(null);
+  }, [coachGroupsPanelOpen]);
+  useEffect(() => {
+    setBlockedDelete(null);
+  }, [clubId]);
   return (
     <>
       {coachGroupsPanelOpen && (isAdmin || isCoach) && (
@@ -110,6 +133,26 @@ export function CoachGroupsDialog({
               </button>
             </h2>
             <div className="amp-modal-body">
+              {groupChangesPending && (
+                <div
+                  role="status"
+                  style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px", justifyContent: "space-between", marginBottom: "12px", padding: "8px 12px", borderRadius: "8px", border: "1px solid rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.04)" }}
+                >
+                  <span className="amp-confirm-text" style={{ margin: 0, minWidth: 0 }}>Има промени в групите.</span>
+                  <button
+                    type="button"
+                    className="amp-btn amp-btn--ghost"
+                    onClick={() => {
+                      // The move list can show training groups that another user moved. Close it;
+                      // a new delete loads the current list.
+                      setBlockedDelete(null);
+                      onLoadGroupChanges();
+                    }}
+                  >
+                    Обнови
+                  </button>
+                </div>
+              )}
               {/* Create form */}
               <div style={{ display: "flex", gap: "8px", marginBottom: "16px" }}>
                 <input
@@ -122,7 +165,7 @@ export function CoachGroupsDialog({
                   }}
                   disabled={coachGroupCreateSaving}
                   maxLength={100}
-                  style={{ flex: 1 }}
+                  style={{ flex: 1, minWidth: 0 }}
                 />
                 <button
                   type="button"
@@ -170,11 +213,12 @@ export function CoachGroupsDialog({
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                   {coachGroups.map((group) => (
+                    <Fragment key={group.id}>
                     <div
-                      key={group.id}
                       style={{
                         display: "flex",
                         alignItems: "center",
+                        flexWrap: "wrap",
                         gap: "8px",
                         padding: "10px 12px",
                         background: "rgba(255,255,255,0.04)",
@@ -183,8 +227,8 @@ export function CoachGroupsDialog({
                       }}
                     >
                       {coachGroupEditId === group.id ? (
-                        <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: "4px" }}>
-                          <div style={{ display: "flex", gap: "8px" }}>
+                        <div style={{ flex: "1 1 100%", minWidth: 0, display: "flex", flexDirection: "column", gap: "4px" }}>
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
                             <input
                               className="amp-edit-input"
                               value={coachGroupEditName}
@@ -194,7 +238,7 @@ export function CoachGroupsDialog({
                               }}
                               disabled={coachGroupEditSaving}
                               maxLength={100}
-                              style={{ flex: 1 }}
+                              style={{ flex: 1, minWidth: 0 }}
                               autoFocus
                             />
                             <button
@@ -258,7 +302,7 @@ export function CoachGroupsDialog({
                         </div>
                       ) : (
                         <>
-                          <div style={{ flex: 1 }}>
+                          <div style={{ flex: "1 1 96px", minWidth: 0, overflowWrap: "anywhere" }}>
                             <span style={{ fontWeight: 500 }}>{group.name}</span>
                             <span style={{ marginLeft: "8px", fontSize: "0.8rem", opacity: 0.6 }}>
                               {group.playerCount} Състезатели
@@ -299,6 +343,8 @@ export function CoachGroupsDialog({
                                 onClick={async () => {
                                   if (!clubId) return;
                                   setCoachGroupDeleteSaving(true);
+                                  // The server publishes the event before it answers: mark the change now.
+                                  onOwnGroupChange();
                                   try {
                                     const response = await fetch(
                                       `/api/admin/clubs/${encodeURIComponent(clubId)}/coach-groups/${encodeURIComponent(group.id)}`,
@@ -306,6 +352,10 @@ export function CoachGroupsDialog({
                                     );
                                     if (!response.ok) {
                                       const data = await response.json().catch(() => ({}));
+                                      if (response.status === 409 && Array.isArray(data.trainingGroups) && data.trainingGroups.length) {
+                                        setBlockedDelete({ coachGroupId: group.id, trainingGroups: data.trainingGroups });
+                                        setCoachGroupDeleteId(null);
+                                      }
                                       if (response.status === 409 && data.conflicts?.length) {
                                         setFeeAssignments(undefined);
                                         setFeeDeleteGroupId(group.id);
@@ -314,6 +364,8 @@ export function CoachGroupsDialog({
                                       throw new Error(data.error ?? "Грешка при изтриване");
                                     }
                                     setCoachGroupDeleteId(null);
+                                    setBlockedDelete(null);
+                                    onOwnGroupChange();
                                     void loadCoachGroups();
                                     void refreshMembersList();
                                   } catch (err) {
@@ -363,6 +415,25 @@ export function CoachGroupsDialog({
                         </>
                       )}
                     </div>
+                    {isAdmin && blockedDelete?.coachGroupId === group.id && (
+                      <CoachGroupTrainingGroupsMove
+                        clubId={clubId}
+                        coachGroupId={group.id}
+                        coachGroups={coachGroups}
+                        trainingGroups={blockedDelete.trainingGroups}
+                        onTargetGone={() => void loadCoachGroups()}
+                        onMoveStart={onOwnGroupChange}
+                        onMoved={(trainingGroupId) => {
+                          setCoachGroupCreateError("");
+                          onTrainingGroupsMoved();
+                          setBlockedDelete((previous) => previous && {
+                            ...previous,
+                            trainingGroups: previous.trainingGroups.filter((item) => item.id !== trainingGroupId),
+                          });
+                        }}
+                      />
+                    )}
+                    </Fragment>
                   ))}
                 </div>
               )}

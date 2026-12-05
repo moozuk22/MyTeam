@@ -30,7 +30,9 @@ export async function changeMatchAttendance(input: { clubId: string; matchId: st
     if (!player) return null;
     const previous = await tx.clubMatchPlayer.findUnique({ where: { matchId_playerId: { matchId: match.id, playerId: player.id } } });
     const changed = (previous?.present ?? true) !== input.attendance.present || (previous?.reasonCode ?? null) !== input.attendance.reasonCode || (previous?.reasonText ?? null) !== input.attendance.reasonText;
-    await tx.clubMatchPlayer.upsert({ where: { matchId_playerId: { matchId: match.id, playerId: player.id } }, create: { matchId: match.id, playerId: player.id, ...input.attendance }, update: input.attendance });
+    // decidedAt marks a saved decision: a saved "present" has the same values as a default roster row.
+    const decision = { ...input.attendance, decidedAt: new Date() };
+    await tx.clubMatchPlayer.upsert({ where: { matchId_playerId: { matchId: match.id, playerId: player.id } }, create: { matchId: match.id, playerId: player.id, ...decision }, update: decision });
     return { match, player, changed };
   });
   if (!result) return false;

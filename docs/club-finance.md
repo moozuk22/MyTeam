@@ -80,6 +80,56 @@ Past status changes are not stored. For existing inactive players, reports retai
 paid months only. They do not infer unpaid months from `updated_at`. Restoration
 preserves these paid months and starts a new active period.
 
+Only a deactivated player without history can be deleted permanently. The history
+check uses today's date in `Europe/Sofia`. It counts these records:
+
+- Training rows dated today or earlier. It also counts future rows with recorded
+  attendance, a credit charge, a reason other than `limited_event`, or reason text.
+- Training opt-outs dated today or earlier. It also counts future opt-outs with a
+  reason other than `limited_event` or with reason text. A future default opt-out
+  from a limited or check-in training does not count.
+- Match rows for matches dated today or earlier. It also counts future match rows
+  with `club_match_players.decided_at`, an absence reason, or reason text. A future
+  default absence in a limited competition does not count.
+- Competition and limited-training registrations.
+- Partner discount usage, payment logs, IRIS payments, and payment waivers.
+- Unused training credits (`remaining_training_credits` > 0) or a
+  `last_payment_date` on the player row. A payment date can exist without a
+  payment log, for example from before payment logs existed.
+
+When a player or coach saves match attendance, the server sets `decided_at`.
+Rows saved before migration `20261205100000_match_attendance_decided_at` have no
+`decided_at`. Competition registration clears this field when it resets roster rows.
+Thus a "present" decision on a future match, saved before this migration, does
+not count as history. The migration does not fill `decided_at` for old rows,
+because a saved "present" and a default "present" look the same in old rows.
+
+The delete locks the player row first. This lock blocks new attendance rows for
+the player. The server checks access again with the club ID from the locked row.
+It returns `403` if this check fails. The check starts to restrict club access
+when Phase 1 assigns club IDs to staff accounts.
+
+The server checks history before it locks the player's opt-out, training, and
+match rows. It locks the opt-outs first, because attendance saves write the
+opt-out before the training row. Then it checks history again. A concurrent attendance save can finish before the
+second check or wait for the delete.
+
+- If the player has history, the API returns `409` with `code: "history"`.
+  The player stays deactivated and keeps their history.
+- If the player is active, the API returns `409` with `code: "active"`.
+- If a deadlock or the 20-second transaction timeout stops the delete, the API
+  returns `409` with a retry message.
+- If the transaction cannot start because all database connections are in use,
+  the API logs the error and returns `500`.
+- If another request deleted the player first, the API returns `404` with
+  `code: "missing"`. The page removes the player from the list. A `404` without
+  this code does not remove the player.
+
+In a bulk delete, the page shows separate messages for players with history,
+players that are active again, players that a retry can delete (`409` without a
+code, or a server error), and other refusals, such as a `403`. Only the retry
+message tells the user to try again.
+
 Permanent deletion removes the profile and contact data. A database trigger first
 saves the name, report periods, group IDs, payment amounts, currencies, payment dates,
 paid months, and waivers in `player_report_archives`. Club reports include these
