@@ -103,49 +103,7 @@ export function ConfirmPermanentDeleteModal({
   );
 }
 
-export function ConfirmDeleteTeamModal({
-  teamName,
-  isDeleting,
-  onCancel,
-  onConfirm,
-}: {
-  teamName: string;
-  isDeleting: boolean;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  return (
-    <div className="amp-overlay amp-overlay--confirm" onClick={isDeleting ? undefined : onCancel}>
-      <div className="amp-modal amp-modal--confirm" onClick={(e) => e.stopPropagation()}>
-        <div className="amp-modal-tint" aria-hidden="true" />
-        <h2 className="amp-modal-title">
-          <span className="amp-modal-title-gradient">Потвърди изтриване на отбор</span>
-          <button className="amp-modal-close" onClick={onCancel} aria-label="Затвори" disabled={isDeleting}>
-            <XIcon />
-          </button>
-        </h2>
-
-        <div className="amp-modal-body">
-          <p className="amp-confirm-text">
-            Сигурен ли си, че искаш да изтриеш <strong>{teamName}</strong>?
-          </p>
-          <p className="amp-confirm-subtext">
-            Това действие е необратимо и ще изтрие всички състезатели, снимки, плащания, карти и свързани записи.
-          </p>
-
-          <div className="amp-modal-actions">
-            <button className="amp-btn amp-btn--ghost" onClick={onCancel} disabled={isDeleting}>
-              Отказ
-            </button>
-            <button className="amp-btn amp-btn--danger" onClick={onConfirm} disabled={isDeleting}>
-              {isDeleting ? "Изтриване..." : "Изтрий отбора"}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
+export { default as ConfirmDeleteTeamModal } from "./ConfirmDeleteTeamModal";
 
 export function ConfirmDeleteTrainingGroupModal({
   groupName,
