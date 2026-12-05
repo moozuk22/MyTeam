@@ -35,7 +35,9 @@ export async function playerHasHistory(db: PlayerHistoryDb, playerId: string, to
         playerId,
         OR: [
           { attendanceRecorded: true },
-          { reasonCode: { not: null } },
+          // Not "limited_event": a training limit writes it on every roster row, also for players who did
+          // not sign up. A real sign-up is a limitedTrainingRegistration row, counted below.
+          { reasonCode: { not: null, notIn: ["limited_event"] } },
           { reasonText: { not: null } },
           { creditChargedAt: { not: null } },
           { trainingSession: { trainingDate: { lte: todayDate } } },

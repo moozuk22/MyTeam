@@ -184,3 +184,12 @@ it("does not hide a transaction that could not start: it is logged as a 500", as
   expect(logged).toHaveBeenCalled();
   logged.mockRestore();
 });
+
+it("does not count the default row of a future limited training as a saved reason", async () => {
+  // A training limit writes reasonCode "limited_event" on every roster row, also for players who did not sign up.
+  // A real sign-up is a limitedTrainingRegistration row, which the check counts on its own.
+  await PATCH(request(), context);
+  const or = m.trainingRows.mock.calls[0][0].where.OR;
+  expect(or).not.toContainEqual({ reasonCode: { not: null } });
+  expect(or).toContainEqual({ reasonCode: { not: null, notIn: ["limited_event"] } });
+});

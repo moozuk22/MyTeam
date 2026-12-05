@@ -5,7 +5,7 @@ export const TRAINING_GROUP_ALREADY_MOVED_ERROR =
   "Тренировъчната група вече е преместена от друг администратор. Затворете прозореца, отворете го отново и проверете.";
 
 export class TrainingGroupMoveError extends Error {
-  constructor(message: string, public status = 400, public code?: "already_moved") { super(message); }
+  constructor(message: string, public status = 400, public code?: "already_moved" | "training_group_missing") { super(message); }
 }
 
 type MoveDb = {
@@ -35,7 +35,7 @@ export async function moveTrainingGroupToCoachGroup(
   return prisma.$transaction(async (client) => {
     const tx = client as unknown as MoveDb;
     const group = await tx.clubCustomTrainingGroup.findFirst({ where: { id: trainingGroupId, clubId }, select: { id: true, coachGroupId: true } });
-    if (!group) throw new TrainingGroupMoveError("Тренировъчната група не е намерена.", 404);
+    if (!group) throw new TrainingGroupMoveError("Тренировъчната група не е намерена.", 404, "training_group_missing");
     // Already in the target: a repeated request (for example after a lost response) changes nothing.
     if (group.coachGroupId === targetCoachGroupId) return { id: group.id, coachGroupId: targetCoachGroupId, moved: false };
     if (group.coachGroupId !== expectedCoachGroupId) throw new TrainingGroupMoveError(TRAINING_GROUP_ALREADY_MOVED_ERROR, 409, "already_moved");

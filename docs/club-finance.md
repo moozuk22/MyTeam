@@ -81,7 +81,7 @@ paid months only. They do not infer unpaid months from `updated_at`. Restoration
 preserves these paid months and starts a new active period.
 
 Permanent deletion is possible only for a player without history: no training dated
-today or earlier, no training with a saved decision, no training opt-outs, no match dated today or earlier, no match with a saved decision
+today or earlier, no training with a saved decision (the reason `limited_event`, which a training limit writes on every roster row, does not count), no training opt-outs, no match dated today or earlier, no match with a saved decision
 (`club_match_players.decided_at` or an absence reason; a "not coming" row without a reason is the default of a limited competition and does not count), no
 competition or limited-training registrations, no partner discount usage, no payment
 logs, no IRIS payments, and no waivers. Otherwise the API returns `409`, and the player stays

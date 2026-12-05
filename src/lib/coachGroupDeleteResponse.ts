@@ -25,7 +25,12 @@ export function coachGroupDeleteErrorResponse(error: unknown, isAdmin: boolean):
   }
   // Another foreign key (for example a player moved to a coach group that was deleted at the same
   // time), a deadlock, or a serialization failure: the data changed, so the user tries again.
-  if ((error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") || isConcurrentChangeError(error)) {
+  if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+    // Log it: a lasting foreign key problem must not look only like a conflict.
+    console.error("Coach group delete: foreign key error", { meta: error.meta ?? null });
+    return NextResponse.json({ error: CONCURRENT_CHANGE_ERROR, conflicts: [], trainingGroups: [] }, { status: 409 });
+  }
+  if (isConcurrentChangeError(error)) {
     return NextResponse.json({ error: CONCURRENT_CHANGE_ERROR, conflicts: [], trainingGroups: [] }, { status: 409 });
   }
   return null;

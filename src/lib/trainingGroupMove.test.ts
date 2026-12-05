@@ -65,3 +65,15 @@ it("moves a training group from the club level when that is the expected source"
   tx.clubCustomTrainingGroup.findFirst.mockResolvedValue({ id: "blue", coachGroupId: null });
   await expect(moveTrainingGroupToCoachGroup("club", "blue", "new", null)).resolves.toMatchObject({ moved: true });
 });
+
+it("marks a training group that another admin deleted, so the panel can drop it", async () => {
+  tx.clubCustomTrainingGroup.findFirst.mockResolvedValue(null);
+  await expect(moveTrainingGroupToCoachGroup("club", "blue", "new", "old")).rejects.toMatchObject({ status: 404, code: "training_group_missing" });
+});
+
+it("does not mark a missing target coach group as a deleted training group", async () => {
+  tx.coachGroup.findFirst.mockResolvedValue(null);
+  const error = await moveTrainingGroupToCoachGroup("club", "blue", "new", "old").catch((e) => e);
+  expect(error).toMatchObject({ status: 404 });
+  expect(error.code).toBeUndefined();
+});

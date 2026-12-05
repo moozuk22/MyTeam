@@ -5,9 +5,10 @@ import type { LinkedTrainingGroup } from "@/lib/clubFees";
 
 const CLUB_LEVEL = "club";
 
-/** True when another admin already moved the training group, so it is no longer in this coach group. */
+/** True when another admin already moved or deleted the training group, so it is no longer in this coach group. */
 export function isNoLongerInCoachGroup(status: number, data: unknown) {
-  return status === 409 && (data as { code?: unknown } | null)?.code === "already_moved";
+  const code = (data as { code?: unknown } | null)?.code;
+  return (status === 409 && code === "already_moved") || (status === 404 && code === "training_group_missing");
 }
 
 /** The request body: the target, and the coach group the training group must still be in. */

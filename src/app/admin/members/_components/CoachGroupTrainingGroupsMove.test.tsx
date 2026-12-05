@@ -34,3 +34,8 @@ it("drops a training group from the list only when another admin already moved i
   expect(isNoLongerInCoachGroup(409, { error: "Опитайте отново" })).toBe(false);
   expect(isNoLongerInCoachGroup(404, { code: "already_moved" })).toBe(false);
 });
+
+it("drops a training group from the list when another admin deleted it, but not when the target is gone", () => {
+  expect(isNoLongerInCoachGroup(404, { code: "training_group_missing" })).toBe(true);
+  expect(isNoLongerInCoachGroup(404, { error: "Групата за треньори не е намерена." })).toBe(false);
+});

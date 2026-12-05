@@ -84,10 +84,14 @@ it("returns a general retry message for other concurrent changes", async () => {
   expect(error).toContain("Опитайте отново");
 });
 
-it("returns a general retry message for a foreign key error on another table", async () => {
+it("returns a general retry message for a foreign key error on another table, and logs it", async () => {
   // For example, a player was moved to a coach group that another admin deleted at the same time.
   m.update.mockRejectedValue(new Prisma.PrismaClientKnownRequestError("fk", { code: "P2003", clientVersion: "test", meta: { field_name: "players_billing_coach_group_id_fkey (index)" } }));
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
   const response = await DELETE(request(), context);
+  // A lasting foreign key problem must show in the logs, not only as a retry message.
+  expect(logged).toHaveBeenCalledWith(expect.stringContaining("foreign key"), expect.objectContaining({ meta: expect.anything() }));
+  logged.mockRestore();
   expect(response.status).toBe(409);
   const { error } = await response.json();
   expect(error).not.toBe(COACH_GROUP_CHANGED_ERROR);
