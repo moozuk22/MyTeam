@@ -5,7 +5,7 @@ export const TRAINING_GROUP_ALREADY_MOVED_ERROR =
   "Тренировъчната група вече е преместена от друг администратор. Затворете прозореца, отворете го отново и проверете.";
 
 export class TrainingGroupMoveError extends Error {
-  constructor(message: string, public status = 400) { super(message); }
+  constructor(message: string, public status = 400, public code?: "already_moved") { super(message); }
 }
 
 type MoveDb = {
@@ -38,7 +38,7 @@ export async function moveTrainingGroupToCoachGroup(
     if (!group) throw new TrainingGroupMoveError("Тренировъчната група не е намерена.", 404);
     // Already in the target: a repeated request (for example after a lost response) changes nothing.
     if (group.coachGroupId === targetCoachGroupId) return { id: group.id, coachGroupId: targetCoachGroupId, moved: false };
-    if (group.coachGroupId !== expectedCoachGroupId) throw new TrainingGroupMoveError(TRAINING_GROUP_ALREADY_MOVED_ERROR, 409);
+    if (group.coachGroupId !== expectedCoachGroupId) throw new TrainingGroupMoveError(TRAINING_GROUP_ALREADY_MOVED_ERROR, 409, "already_moved");
     if (targetCoachGroupId) {
       const target = await tx.coachGroup.findFirst({ where: { id: targetCoachGroupId, clubId }, select: { id: true } });
       if (!target) throw new TrainingGroupMoveError("Групата за треньори не е намерена.", 404);

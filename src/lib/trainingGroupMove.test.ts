@@ -57,7 +57,7 @@ it("does not write when the group is already in the target", async () => {
 
 it("refuses when another admin already moved the training group", async () => {
   tx.clubCustomTrainingGroup.findFirst.mockResolvedValue({ id: "blue", coachGroupId: "other" });
-  await expect(moveTrainingGroupToCoachGroup("club", "blue", null, "old")).rejects.toMatchObject({ status: 409 });
+  await expect(moveTrainingGroupToCoachGroup("club", "blue", null, "old")).rejects.toMatchObject({ status: 409, code: "already_moved" });
   expect(tx.clubCustomTrainingGroup.update).not.toHaveBeenCalled();
 });
 

@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { CoachGroupTrainingGroupsMove, trainingGroupMoveBody } from "./CoachGroupTrainingGroupsMove";
+import { CoachGroupTrainingGroupsMove, trainingGroupMoveBody, isNoLongerInCoachGroup } from "./CoachGroupTrainingGroupsMove";
 
 const coachGroups = [{ id: "old", name: "Иван" }, { id: "new", name: "Мария" }];
 const render = (trainingGroups: { id: string; name: string }[]) => renderToStaticMarkup(
@@ -26,4 +26,11 @@ it("tells the admin that the coach group can be deleted when all training groups
 it("sends the coach group that the panel shows, so an old panel cannot undo another move", () => {
   expect(trainingGroupMoveBody("club", "old")).toEqual({ coachGroupId: null, fromCoachGroupId: "old" });
   expect(trainingGroupMoveBody("new", "old")).toEqual({ coachGroupId: "new", fromCoachGroupId: "old" });
+});
+
+it("drops a training group from the list only when another admin already moved it", () => {
+  expect(isNoLongerInCoachGroup(409, { code: "already_moved" })).toBe(true);
+  // A deleted target or a conflict: the training group is still here, so the admin can try again.
+  expect(isNoLongerInCoachGroup(409, { error: "Опитайте отново" })).toBe(false);
+  expect(isNoLongerInCoachGroup(404, { code: "already_moved" })).toBe(false);
 });

@@ -82,10 +82,10 @@ preserves these paid months and starts a new active period.
 
 Permanent deletion is possible only for a player without history: no training dated
 today or earlier, no training with a saved decision, no training opt-outs, no match dated today or earlier, no match with a saved decision
-(`club_match_players.decided_at`, an absence, or a reason), no
+(`club_match_players.decided_at` or an absence reason; a "not coming" row without a reason is the default of a limited competition and does not count), no
 competition or limited-training registrations, no partner discount usage, no payment
 logs, no IRIS payments, and no waivers. Otherwise the API returns `409`, and the player stays
-deactivated with all history (see `src/lib/playerHistory.ts`). The delete locks the player row first (so no new attendance row can arrive), then the player's training and match attendance rows, before it checks the history, so a decision that a coach saves at the same time is either counted or waits for the delete. `decided_at` is set when a player or coach saves match attendance, so a saved "present" differs from a default roster row. Rows saved before migration `20261205100000_match_attendance_decided_at` have no `decided_at`. So the archive below
+deactivated with all history (see `src/lib/playerHistory.ts`). The delete locks the player row first (so no new attendance row can arrive), then the player's training and match attendance rows, before it checks the history, so a decision that a coach saves at the same time is either counted or waits for the delete. `decided_at` is set when a player or coach saves match attendance, so a saved "present" differs from a default roster row. Rows saved before migration `20261205100000_match_attendance_decided_at` have no `decided_at`. The competition registration flow clears `decided_at` when it resets roster rows. If the delete and an attendance save block each other (deadlock), the API returns `409` with a retry message. A history refusal has `code: "history"`. If another request deleted the player first, the API returns `404`, and the page removes the player from the list. So the archive below
 is a safeguard for older data and rare cases.
 
 Permanent deletion removes the profile and contact data. A database trigger first

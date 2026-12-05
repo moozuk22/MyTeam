@@ -421,7 +421,8 @@ export function useMemberManagement({
         body: JSON.stringify({ action: "delete_permanently" }),
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
+      // 404: another request already deleted the player, so only remove it from the list.
+      if (!response.ok && response.status !== 404) {
         const message =
           typeof data?.error === "string" && data.error.trim()
             ? data.error.trim()

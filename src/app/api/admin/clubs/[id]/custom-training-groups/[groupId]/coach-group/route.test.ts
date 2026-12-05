@@ -10,7 +10,7 @@ vi.mock("@/lib/trainingGroupMove", async (importOriginal) => ({
   moveTrainingGroupToCoachGroup: m.move,
 }));
 import { PATCH } from "./route";
-import { TrainingGroupMoveError } from "@/lib/trainingGroupMove";
+import { TrainingGroupMoveError, TRAINING_GROUP_ALREADY_MOVED_ERROR } from "@/lib/trainingGroupMove";
 
 const club = "11111111-1111-4111-8111-111111111111";
 const group = "22222222-2222-4222-8222-222222222222";
@@ -82,4 +82,11 @@ it.each([
   const response = await PATCH(request({ coachGroupId: target, fromCoachGroupId: source }), context);
   expect(response.status).toBe(409);
   expect((await response.json()).error).toContain(message);
+});
+
+it("marks the refusal when another admin already moved the training group", async () => {
+  m.move.mockRejectedValue(new TrainingGroupMoveError(TRAINING_GROUP_ALREADY_MOVED_ERROR, 409, "already_moved"));
+  const response = await PATCH(request({ coachGroupId: target, fromCoachGroupId: source }), context);
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({ error: TRAINING_GROUP_ALREADY_MOVED_ERROR, code: "already_moved" });
 });

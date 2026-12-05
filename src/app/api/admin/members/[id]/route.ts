@@ -21,6 +21,7 @@ import {
 } from "@/lib/paymentStatus";
 import { isValidPhone, normalizePhone } from "@/lib/phone";
 import { parsePaymentAmount } from "@/lib/paymentAmount";
+import { CONCURRENT_CHANGE_ERROR, isConcurrentChangeError } from "@/lib/concurrentChange";
 import { playerHasHistory, PLAYER_HAS_HISTORY_ERROR } from "@/lib/playerHistory";
 
 
@@ -480,23 +481,34 @@ export async function PATCH(
     if (action === "delete_permanently") {
       // Deleting cascades to match attendance, registrations, discounts and payments, and unlinks
       // training rows (SET NULL), so only players without history may go.
-      const deleted = await withPrismaPoolRetry(() => prisma.$transaction(async (tx) => {
-        // 1. Lock the player first. A new row that points to the player needs a key-share lock on
-        //    it (FK), so after this no new attendance row can arrive, and rows from transactions
-        //    that were still open are committed and visible to the next statements.
-        // 2. A coach can save a decision on an existing roster row without touching the player row,
-        //    so lock those rows too: a save that ran first is visible to the check below, and a
-        //    later save waits for the delete.
-        await tx.$queryRaw`SELECT id FROM players WHERE id = ${id}::uuid FOR UPDATE`;
-        await tx.$queryRaw`SELECT id FROM training_session_players WHERE player_id = ${id}::uuid ORDER BY id FOR UPDATE`;
-        await tx.$queryRaw`SELECT match_id FROM club_match_players WHERE player_id = ${id}::uuid ORDER BY match_id FOR UPDATE`;
-        if (await playerHasHistory(tx, id)) return false;
-        await tx.card.deleteMany({ where: { playerId: id } });
-        await tx.player.delete({ where: { id } });
-        return true;
-      }));
+      let outcome: "deleted" | "history" | "missing";
+      try {
+        outcome = await withPrismaPoolRetry(() => prisma.$transaction(async (tx) => {
+          // 1. Lock the player first. A new row that points to the player needs a key-share lock on
+          //    it (FK), so after this no new attendance row can arrive, and rows from transactions
+          //    that were still open are committed and visible to the next statements.
+          // 2. A coach can save a decision on an existing roster row without touching the player row,
+          //    so lock those rows too: a save that ran first is visible to the check below, and a
+          //    later save waits for the delete.
+          const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM players WHERE id = ${id}::uuid FOR UPDATE`;
+          // Another request deleted the player after the check above.
+          if (!locked.length) return "missing" as const;
+          await tx.$queryRaw`SELECT id FROM training_session_players WHERE player_id = ${id}::uuid ORDER BY id FOR UPDATE`;
+          await tx.$queryRaw`SELECT match_id FROM club_match_players WHERE player_id = ${id}::uuid ORDER BY match_id FOR UPDATE`;
+          if (await playerHasHistory(tx, id)) return "history" as const;
+          await tx.card.deleteMany({ where: { playerId: id } });
+          await tx.player.delete({ where: { id } });
+          return "deleted" as const;
+        }));
+      } catch (error) {
+        // An attendance save can take the same locks in the other order. PostgreSQL then stops
+        // one transaction (deadlock), and nothing is written.
+        if (isConcurrentChangeError(error)) return NextResponse.json({ error: CONCURRENT_CHANGE_ERROR }, { status: 409 });
+        throw error;
+      }
 
-      if (!deleted) return NextResponse.json({ error: PLAYER_HAS_HISTORY_ERROR }, { status: 409 });
+      if (outcome === "missing") return NextResponse.json({ error: "Състезателят не е намерен." }, { status: 404 });
+      if (outcome === "history") return NextResponse.json({ error: PLAYER_HAS_HISTORY_ERROR, code: "history" }, { status: 409 });
       return NextResponse.json({ success: true, id });
     }
 

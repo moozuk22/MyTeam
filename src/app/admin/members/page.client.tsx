@@ -1793,10 +1793,14 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
                     body: JSON.stringify({ action: "delete_permanently" }),
                   });
                   if (response.status === 409) {
-                    keptWithHistoryNames.push(member.fullName);
+                    // A 409 without code "history" is a conflict with another change: try again.
+                    const data = await response.json().catch(() => ({}));
+                    if (data?.code === "history") keptWithHistoryNames.push(member.fullName);
+                    else failedNames.push(member.fullName);
                     continue;
                   }
-                  if (!response.ok) {
+                  // 404: another request already deleted the player, so remove it from the list too.
+                  if (!response.ok && response.status !== 404) {
                     failedNames.push(member.fullName);
                     continue;
                   }

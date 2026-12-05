@@ -46,7 +46,8 @@ export async function playerHasHistory(db: PlayerHistoryDb, playerId: string, to
       where: {
         playerId,
         OR: [
-          { present: false },
+          // Not present=false alone: limited competitions write it on every roster row.
+          // A saved absence always has a reason, and every saved decision has decidedAt.
           { decidedAt: { not: null } },
           { reasonCode: { not: null } },
           { reasonText: { not: null } },

@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyAdminToken } from "@/lib/adminAuth";
 import { hasTrustedOrigin } from "@/lib/requestOrigin";
-import { CONCURRENT_CHANGE_ERROR } from "@/lib/coachGroupDeleteResponse";
+import { CONCURRENT_CHANGE_ERROR, isConcurrentChangeError } from "@/lib/concurrentChange";
 import { moveTrainingGroupToCoachGroup, TrainingGroupMoveError } from "@/lib/trainingGroupMove";
 
 export const runtime = "nodejs";
@@ -46,12 +46,14 @@ export async function PATCH(
     const result = await moveTrainingGroupToCoachGroup(clubId, groupId, target, source);
     return NextResponse.json(result);
   } catch (error) {
-    if (error instanceof TrainingGroupMoveError) return NextResponse.json({ error: error.message }, { status: error.status });
+    if (error instanceof TrainingGroupMoveError) {
+      return NextResponse.json(error.code ? { error: error.message, code: error.code } : { error: error.message }, { status: error.status });
+    }
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
       // The target coach group was deleted after the check in the transaction.
       return NextResponse.json({ error: TARGET_DELETED_ERROR }, { status: 409 });
     }
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+    if (isConcurrentChangeError(error)) {
       return NextResponse.json({ error: CONCURRENT_CHANGE_ERROR }, { status: 409 });
     }
     console.error("Training group move error", error);

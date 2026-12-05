@@ -51,7 +51,7 @@ describe("coach group delete from the fee window", () => {
 
   it("returns 409 when a training group is added during the delete", async () => {
     mocks.verifyAdminToken.mockResolvedValue({ roles: ["coach"] });
-    mocks.updateClubFees.mockRejectedValue(new Prisma.PrismaClientKnownRequestError("fk", { code: "P2003", clientVersion: "test" }));
+    mocks.updateClubFees.mockRejectedValue(new Prisma.PrismaClientKnownRequestError("fk", { code: "P2003", clientVersion: "test", meta: { field_name: "club_custom_training_groups_coach_group_id_fkey (index)" } }));
     const response = await PATCH(deleteRequest(), context);
     expect(response.status).toBe(409);
     expect((await response.json()).error).toBe(COACH_GROUP_CHANGED_ERROR);
@@ -63,5 +63,23 @@ describe("coach group delete from the fee window", () => {
     const response = await PATCH(deleteRequest(), context);
     expect(response.status).toBe(409);
     expect((await response.json()).error).toContain("Опитайте отново");
+  });
+});
+
+describe("request checks", () => {
+  const context = { params: Promise.resolve({ id: "club-1" }) };
+  it("rejects a save from another site", async () => {
+    mocks.verifyAdminToken.mockResolvedValue({ roles: ["admin"] });
+    const response = await PATCH(new NextRequest("http://localhost/api/admin/clubs/club-1/payment-amount", {
+      method: "PATCH", headers: { cookie: "admin_session=test", "Content-Type": "application/json", origin: "https://evil.example" },
+      body: JSON.stringify({ deleteGroupId: "group-1" }),
+    }), context);
+    expect(response.status).toBe(403);
+    expect(mocks.updateClubFees).not.toHaveBeenCalled();
+  });
+  it("rejects a coach from another club", async () => {
+    mocks.verifyAdminToken.mockResolvedValue({ roles: ["coach"], defaultClubId: "club-2" });
+    expect((await PATCH(request(), context)).status).toBe(403);
+    expect(mocks.updateClubFees).not.toHaveBeenCalled();
   });
 });

@@ -5,6 +5,11 @@ import type { LinkedTrainingGroup } from "@/lib/clubFees";
 
 const CLUB_LEVEL = "club";
 
+/** True when another admin already moved the training group, so it is no longer in this coach group. */
+export function isNoLongerInCoachGroup(status: number, data: unknown) {
+  return status === 409 && (data as { code?: unknown } | null)?.code === "already_moved";
+}
+
 /** The request body: the target, and the coach group the training group must still be in. */
 export function trainingGroupMoveBody(selected: string, fromCoachGroupId: string) {
   return { coachGroupId: selected === CLUB_LEVEL ? null : selected, fromCoachGroupId };
@@ -47,6 +52,12 @@ export function CoachGroupTrainingGroupsMove({
         },
       );
       const data = await response.json().catch(() => ({}));
+      if (isNoLongerInCoachGroup(response.status, data)) {
+        // Remove the row and load the lists again, then show why.
+        onMoved(trainingGroup.id);
+        setError(typeof data?.error === "string" ? data.error : "Тренировъчната група вече е преместена.");
+        return;
+      }
       if (!response.ok) throw new Error(typeof data?.error === "string" ? data.error : "Грешка при преместване на групата.");
       onMoved(trainingGroup.id);
     } catch (err) {

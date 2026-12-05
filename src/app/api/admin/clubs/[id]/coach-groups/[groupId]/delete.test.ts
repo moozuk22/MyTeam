@@ -69,7 +69,7 @@ it("rejects an untrusted origin", async () => {
 });
 
 it("returns a retry message when a training group is added during the delete", async () => {
-  m.update.mockRejectedValue(new Prisma.PrismaClientKnownRequestError("conflict", { code: "P2003", clientVersion: "test" }));
+  m.update.mockRejectedValue(new Prisma.PrismaClientKnownRequestError("conflict", { code: "P2003", clientVersion: "test", meta: { field_name: "club_custom_training_groups_coach_group_id_fkey (index)" } }));
   const response = await DELETE(request(), context);
   expect(response.status).toBe(409);
   expect((await response.json()).error).toBe(COACH_GROUP_CHANGED_ERROR);
@@ -82,4 +82,21 @@ it("returns a general retry message for other concurrent changes", async () => {
   const { error } = await response.json();
   expect(error).not.toBe(COACH_GROUP_CHANGED_ERROR);
   expect(error).toContain("Опитайте отново");
+});
+
+it("returns a general retry message for a foreign key error on another table", async () => {
+  // For example, a player was moved to a coach group that another admin deleted at the same time.
+  m.update.mockRejectedValue(new Prisma.PrismaClientKnownRequestError("fk", { code: "P2003", clientVersion: "test", meta: { field_name: "players_billing_coach_group_id_fkey (index)" } }));
+  const response = await DELETE(request(), context);
+  expect(response.status).toBe(409);
+  const { error } = await response.json();
+  expect(error).not.toBe(COACH_GROUP_CHANGED_ERROR);
+  expect(error).toContain("Опитайте отново");
+});
+
+it("returns a general retry message for a deadlock in a raw query", async () => {
+  m.update.mockRejectedValue(new Prisma.PrismaClientKnownRequestError("raw", { code: "P2010", clientVersion: "test", meta: { code: "40P01" } }));
+  const response = await DELETE(request(), context);
+  expect(response.status).toBe(409);
+  expect((await response.json()).error).toContain("Опитайте отново");
 });

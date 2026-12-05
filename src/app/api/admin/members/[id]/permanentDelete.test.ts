@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { Prisma } from "@prisma/client";
 
 const m = vi.hoisted(() => ({
   session: vi.fn(), player: vi.fn(), lock: vi.fn(), deleteCards: vi.fn(), deletePlayer: vi.fn(),
@@ -39,6 +40,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   m.session.mockResolvedValue({ roles: ["admin"] });
   m.player.mockResolvedValue({ id: "player", clubId: "club" });
+  m.lock.mockResolvedValue([{ id: "player" }]);
   for (const count of [m.trainingRows, m.matchRows, m.payments, m.iris, m.waivers, m.matchSignups, m.limitedSignups, m.discounts, m.optOuts]) count.mockResolvedValue(0);
 });
 
@@ -83,7 +85,6 @@ it("counts a saved decision for a future match, also a saved 'present', like one
   await PATCH(request(), context);
   const where = m.matchRows.mock.calls[0][0].where;
   expect(where.OR).toEqual(expect.arrayContaining([
-    { present: false },
     { decidedAt: { not: null } },
     { reasonCode: { not: null } },
     { reasonText: { not: null } },
@@ -112,4 +113,37 @@ it("locks the player, then the player's attendance rows, before it checks the hi
   expect(sql[0]).toMatch(/FROM players WHERE id = \?::uuid FOR UPDATE/);
   const lastLock = Math.max(...m.lock.mock.invocationCallOrder);
   for (const count of [m.trainingRows, m.matchRows]) expect(lastLock).toBeLessThan(count.mock.invocationCallOrder[0]);
+});
+
+it("does not count a future 'not coming' row without a reason or a saved decision", async () => {
+  // Limited competitions write present=false on every roster row, also for players who never registered.
+  // A saved absence always has a reason, so present=false alone is not a decision.
+  await PATCH(request(), context);
+  expect(m.matchRows.mock.calls[0][0].where.OR).not.toContainEqual({ present: false });
+});
+
+it.each([
+  ["a deadlock in a lock query", () => new Prisma.PrismaClientKnownRequestError("raw", { code: "P2010", clientVersion: "test", meta: { code: "40P01" } })],
+  ["a serialization failure in a lock query", () => new Prisma.PrismaClientKnownRequestError("raw", { code: "P2010", clientVersion: "test", meta: { code: "40001" } })],
+  ["a write conflict or deadlock in a write", () => new Prisma.PrismaClientKnownRequestError("conflict", { code: "P2034", clientVersion: "test" })],
+])("returns 409 with a retry message for %s", async (_name, error) => {
+  m.lock.mockRejectedValueOnce(error());
+  const response = await PATCH(request(), context);
+  expect(response.status).toBe(409);
+  expect((await response.json()).error).toContain("Опитайте отново");
+  expect(m.deletePlayer).not.toHaveBeenCalled();
+});
+
+it("marks the history refusal, so a client can tell it from a retry conflict", async () => {
+  m.payments.mockResolvedValue(1);
+  const response = await PATCH(request(), context);
+  expect(response.status).toBe(409);
+  expect((await response.json()).code).toBe("history");
+});
+
+it("returns 404 when another request deleted the player first", async () => {
+  m.lock.mockResolvedValueOnce([]);
+  const response = await PATCH(request(), context);
+  expect(response.status).toBe(404);
+  expect(m.deletePlayer).not.toHaveBeenCalled();
 });
