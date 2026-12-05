@@ -831,6 +831,7 @@ model ClubMatchPlayer {
   present Boolean @default(true)
   reasonCode String? @map("reason_code")
   reasonText String? @map("reason_text")
+  decidedAt DateTime? @map("decided_at") @db.Timestamptz(6)
   match ClubMatch @relation(fields: [matchId], references: [id], onDelete: Cascade)
   player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
 

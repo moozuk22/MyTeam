@@ -34,7 +34,12 @@ describe("game attendance changes", () => {
     expect(await changeMatchAttendance(input)).toBe(true);
     expect(mocks.match).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "match", clubId: "club", attendanceEnabled: true, matchDate: { gte: "2026-10-17" } } }));
     expect(mocks.player).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "player", clubId: "club", isActive: true, paymentWaivers: { none: { waivedFor: new Date("2026-10-01T00:00:00Z") } }, customTrainingGroups: { some: { groupId: "group" } } } }));
-    expect(mocks.upsert).toHaveBeenCalledWith(expect.objectContaining({ where: { matchId_playerId: { matchId: "match", playerId: "player" } }, update: input.attendance }));
+    expect(mocks.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      where: { matchId_playerId: { matchId: "match", playerId: "player" } },
+      // decidedAt marks a saved decision, so a saved "present" differs from the default roster row.
+      create: expect.objectContaining({ ...input.attendance, decidedAt: expect.any(Date) }),
+      update: { ...input.attendance, decidedAt: expect.any(Date) },
+    }));
     expect(mocks.push).toHaveBeenCalledWith("club", expect.any(Object), "coach-group");
     expect(mocks.memberEvent).toHaveBeenCalledWith("CARD", "training-updated");
     expect(mocks.attendanceEvent).toHaveBeenCalledWith("club", "2026-10-17");

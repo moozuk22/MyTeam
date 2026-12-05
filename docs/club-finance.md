@@ -81,10 +81,11 @@ paid months only. They do not infer unpaid months from `updated_at`. Restoration
 preserves these paid months and starts a new active period.
 
 Permanent deletion is possible only for a player without history: no training dated
-today or earlier, no training with a saved decision, no training opt-outs, no match attendance, no
+today or earlier, no training with a saved decision, no training opt-outs, no match dated today or earlier, no match with a saved decision
+(`club_match_players.decided_at`, an absence, or a reason), no
 competition or limited-training registrations, no partner discount usage, no payment
 logs, no IRIS payments, and no waivers. Otherwise the API returns `409`, and the player stays
-deactivated with all history (see `src/lib/playerHistory.ts`). The delete locks the player row first (so no new attendance row can arrive), then the player's training and match attendance rows, before it checks the history, so a decision that a coach saves at the same time is either counted or waits for the delete. So the archive below
+deactivated with all history (see `src/lib/playerHistory.ts`). The delete locks the player row first (so no new attendance row can arrive), then the player's training and match attendance rows, before it checks the history, so a decision that a coach saves at the same time is either counted or waits for the delete. `decided_at` is set when a player or coach saves match attendance, so a saved "present" differs from a default roster row. Rows saved before migration `20261205100000_match_attendance_decided_at` have no `decided_at`. So the archive below
 is a safeguard for older data and rare cases.
 
 Permanent deletion removes the profile and contact data. A database trigger first

@@ -47,6 +47,7 @@ export async function playerHasHistory(db: PlayerHistoryDb, playerId: string, to
         playerId,
         OR: [
           { present: false },
+          { decidedAt: { not: null } },
           { reasonCode: { not: null } },
           { reasonText: { not: null } },
           { match: { matchDate: { lte: today } } },

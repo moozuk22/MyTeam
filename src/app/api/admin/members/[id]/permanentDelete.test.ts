@@ -79,11 +79,12 @@ it("counts only trainings that started or have a saved decision", async () => {
   ]));
 });
 
-it("counts a saved decision for a future match like one for a future training", async () => {
+it("counts a saved decision for a future match, also a saved 'present', like one for a future training", async () => {
   await PATCH(request(), context);
   const where = m.matchRows.mock.calls[0][0].where;
   expect(where.OR).toEqual(expect.arrayContaining([
     { present: false },
+    { decidedAt: { not: null } },
     { reasonCode: { not: null } },
     { reasonText: { not: null } },
     { match: { matchDate: { lte: expect.any(String) } } },
