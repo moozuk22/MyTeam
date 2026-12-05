@@ -43,6 +43,8 @@ import {
 } from "./_types/members-page-types";
 
 import { getCalendarDatesForMonth } from "./_utils/members-calendar";
+import { loadMembersList } from "./_utils/loadMembersList";
+import { createRequestGate } from "@/lib/requestGate";
 import { useCoachGroups } from "./_hooks/useCoachGroups";
 import { groupChangeAction, useTrainingGroupEvents } from "./_hooks/useTrainingGroupEvents";
 import { useMembersGuide } from "./_hooks/useMembersGuide";
@@ -236,24 +238,21 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
     [],
   );
 
-  const refreshMembersList = async () => {
-    try {
-      const params = new URLSearchParams();
-      if (clubId) params.set("clubId", clubId);
-      if (coachGroupId) params.set("coachGroupId", coachGroupId);
-      const endpoint = params.toString() ? `/api/admin/members?${params.toString()}` : "/api/admin/members";
-      const response = await fetch(endpoint, { cache: "no-store" });
-      if (!response.ok) {
-        return;
-      }
-      const data: unknown = await response.json();
-      const rawItems = Array.isArray(data) ? data : [];
-      const normalized: Member[] = rawItems.map((item) => normalizeMember(item));
-      setMembers(normalized);
-    } catch (error) {
-      console.error("Error refreshing members list:", error);
-    }
-  };
+  // A late members list for another club or coach-group view does not replace the list.
+  const membersGate = useRef(createRequestGate());
+  const membersScope = useRef(`${clubId}|${coachGroupId}`);
+  useEffect(() => {
+    membersScope.current = `${clubId}|${coachGroupId}`;
+  }, [clubId, coachGroupId]);
+  const refreshMembersList = (options: { background?: boolean } = {}) =>
+    loadMembersList({
+      clubId,
+      coachGroupId,
+      gate: membersGate.current,
+      currentScope: () => membersScope.current,
+      setMembers,
+      background: options.background,
+    });
 
   const coachGroupManagement = useCoachGroups({ clubId });
 
@@ -406,8 +405,13 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
     // Same condition as the load in useTrainingGroups: only these views show training groups.
     if (isCustomTrainingGroupMode || coachGroupId) void trainingGroups.loadCustomTrainingGroups(undefined, { background: true });
     // A deleted coach group also changes the memberships on the member cards.
-    void refreshMembersList();
+    void refreshMembersList({ background: true });
   };
+  useEffect(() => {
+    // A notice or an own change in another club does not apply to this club.
+    setGroupChangesPending(false);
+    lastOwnGroupChangeAt.current = 0;
+  }, [clubId]);
   useTrainingGroupEvents(clubId, isAdmin || isCoach, () => {
     const action = groupChangeAction(coachGroupManagement.coachGroupsPanelOpen, lastOwnGroupChangeAt.current, Date.now());
     if (action === "notice") setGroupChangesPending(true);
@@ -1570,7 +1574,7 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
         refreshMembersList={refreshMembersList}
         groupChangesPending={groupChangesPending}
         onLoadGroupChanges={loadGroupChanges}
-        onCoachGroupDeleted={markOwnGroupChange}
+        onOwnGroupChange={markOwnGroupChange}
         onTrainingGroupsMoved={() => {
           markOwnGroupChange();
           // Same condition as the load in useTrainingGroups: only these views show training groups.

@@ -32,6 +32,7 @@ export function CoachGroupTrainingGroupsMove({
   trainingGroups,
   onMoved,
   onTargetGone,
+  onMoveStart,
 }: {
   clubId: string;
   coachGroupId: string;
@@ -39,6 +40,8 @@ export function CoachGroupTrainingGroupsMove({
   trainingGroups: LinkedTrainingGroup[];
   onMoved: (trainingGroupId: string) => void;
   onTargetGone: () => void;
+  /** Runs before the request, because the server publishes its event before it answers. */
+  onMoveStart?: () => void;
 }) {
   const targets = coachGroups.filter((group) => group.id !== coachGroupId);
   const [selected, setSelected] = useState<Record<string, string>>({});
@@ -50,6 +53,7 @@ export function CoachGroupTrainingGroupsMove({
     const target = selected[trainingGroup.id] ?? CLUB_LEVEL;
     setMovingId(trainingGroup.id);
     setError("");
+    onMoveStart?.();
     try {
       const response = await fetch(
         `/api/admin/clubs/${encodeURIComponent(clubId)}/custom-training-groups/${encodeURIComponent(trainingGroup.id)}/coach-group`,

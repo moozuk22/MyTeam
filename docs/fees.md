@@ -74,13 +74,15 @@ coach groups, the training groups, and the members list again. If the
 when the user selects the button or closes the dialog. **Обнови** also closes an
 open move list, because it can show training groups that another user moved.
 The user's own move or delete in the dialog also sends an event. For 3 seconds
-after such a change, the page loads the lists without the notice. After a lost
-connection, the page loads the lists one time.
+after such a change starts or ends, the page loads the lists without the notice.
+A change of club clears the notice. After a lost connection, the page loads the
+lists one time.
 The page loads the lists in the background: it shows no skeleton, and it keeps
 the current lists until the new data arrives or if the load fails. A new live
 update aborts an earlier live update. A late response does not replace a newer
 response, and a response for another club or coach-group view is ignored
-(`src/lib/requestGate.ts`). A newer load that fails or is aborted does not block
+(`src/lib/requestGate.ts`). This applies to the coach groups, the training
+groups, and the members list. A newer load that fails or is aborted does not block
 an earlier response. A load that a user action waits for is never aborted, and
 its caller still gets its data.
 

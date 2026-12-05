@@ -42,8 +42,8 @@ type CoachGroupsDialogProps = {
   refreshMembersList: () => Promise<void>;
   /** Loads the training groups again, so the schedule and lists show the new coach group. */
   onTrainingGroupsMoved: () => void;
-  /** The user deleted a coach group in the dialog. */
-  onCoachGroupDeleted: () => void;
+  /** The user starts or ends a coach group delete or a training group move in the dialog. */
+  onOwnGroupChange: () => void;
   /** Another user changed the groups while the dialog was open. */
   groupChangesPending: boolean;
   onLoadGroupChanges: () => void;
@@ -57,7 +57,7 @@ export function CoachGroupsDialog({
   clubId,
   refreshMembersList,
   onTrainingGroupsMoved,
-  onCoachGroupDeleted,
+  onOwnGroupChange,
   groupChangesPending,
   onLoadGroupChanges,
 }: CoachGroupsDialogProps) {
@@ -343,6 +343,8 @@ export function CoachGroupsDialog({
                                 onClick={async () => {
                                   if (!clubId) return;
                                   setCoachGroupDeleteSaving(true);
+                                  // The server publishes the event before it answers: mark the change now.
+                                  onOwnGroupChange();
                                   try {
                                     const response = await fetch(
                                       `/api/admin/clubs/${encodeURIComponent(clubId)}/coach-groups/${encodeURIComponent(group.id)}`,
@@ -363,7 +365,7 @@ export function CoachGroupsDialog({
                                     }
                                     setCoachGroupDeleteId(null);
                                     setBlockedDelete(null);
-                                    onCoachGroupDeleted();
+                                    onOwnGroupChange();
                                     void loadCoachGroups();
                                     void refreshMembersList();
                                   } catch (err) {
@@ -420,6 +422,7 @@ export function CoachGroupsDialog({
                         coachGroups={coachGroups}
                         trainingGroups={blockedDelete.trainingGroups}
                         onTargetGone={() => void loadCoachGroups()}
+                        onMoveStart={onOwnGroupChange}
                         onMoved={(trainingGroupId) => {
                           setCoachGroupCreateError("");
                           onTrainingGroupsMoved();
