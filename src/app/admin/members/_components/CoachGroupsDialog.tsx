@@ -137,7 +137,7 @@ export function CoachGroupsDialog({
                   }}
                   disabled={coachGroupCreateSaving}
                   maxLength={100}
-                  style={{ flex: 1 }}
+                  style={{ flex: 1, minWidth: 0 }}
                 />
                 <button
                   type="button"
@@ -190,6 +190,7 @@ export function CoachGroupsDialog({
                       style={{
                         display: "flex",
                         alignItems: "center",
+                        flexWrap: "wrap",
                         gap: "8px",
                         padding: "10px 12px",
                         background: "rgba(255,255,255,0.04)",
@@ -198,8 +199,8 @@ export function CoachGroupsDialog({
                       }}
                     >
                       {coachGroupEditId === group.id ? (
-                        <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: "4px" }}>
-                          <div style={{ display: "flex", gap: "8px" }}>
+                        <div style={{ flex: "1 1 100%", minWidth: 0, display: "flex", flexDirection: "column", gap: "4px" }}>
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
                             <input
                               className="amp-edit-input"
                               value={coachGroupEditName}
@@ -209,7 +210,7 @@ export function CoachGroupsDialog({
                               }}
                               disabled={coachGroupEditSaving}
                               maxLength={100}
-                              style={{ flex: 1 }}
+                              style={{ flex: 1, minWidth: 0 }}
                               autoFocus
                             />
                             <button
@@ -273,7 +274,7 @@ export function CoachGroupsDialog({
                         </div>
                       ) : (
                         <>
-                          <div style={{ flex: 1 }}>
+                          <div style={{ flex: "1 1 96px", minWidth: 0, overflowWrap: "anywhere" }}>
                             <span style={{ fontWeight: 500 }}>{group.name}</span>
                             <span style={{ marginLeft: "8px", fontSize: "0.8rem", opacity: 0.6 }}>
                               {group.playerCount} Състезатели

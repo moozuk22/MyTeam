@@ -111,7 +111,7 @@ export function CoachGroupTrainingGroupsMove({
             return (
               <div key={trainingGroup.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: "8px" }}>
                 <label htmlFor={selectId} style={{ flex: "1 1 180px", minWidth: 0, display: "flex", flexDirection: "column", gap: "4px" }}>
-                  <span className="amp-lbl" style={{ overflowWrap: "anywhere" }}>{trainingGroup.name}</span>
+                  <span className="amp-lbl" style={{ whiteSpace: "normal", overflowWrap: "anywhere" }}>{trainingGroup.name}</span>
                   <select
                     id={selectId}
                     className="amp-edit-input"
