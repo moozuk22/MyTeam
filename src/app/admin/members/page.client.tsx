@@ -535,7 +535,7 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
     }
   }, []);
 
-  const handleDeleteTeam = async () => {
+  const handleDeleteTeam = async (password: string): Promise<string | void> => {
     if (!isAdmin || !clubId || isDeletingTeam) {
       return;
     }
@@ -545,6 +545,8 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
     try {
       const response = await fetch(`/api/admin/teams/${encodeURIComponent(clubId)}`, {
         method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
       });
       if (!response.ok) {
         const payload = await response.json().catch(() => ({}));
@@ -555,12 +557,11 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
         throw new Error(message);
       }
 
-      if (!await dialogs.alert(`Отбор "${displayTeamName}" беше изтрит успешно.`)) return;
       setIsTeamDeleteConfirmOpen(false);
+      if (!await dialogs.alert(`Отбор "${displayTeamName}" беше изтрит успешно.`)) return;
       router.push("/admin/players");
     } catch (error) {
-      console.error("Error deleting team:", error);
-      await dialogs.alert(error instanceof Error ? error.message : "Възникна грешка при изтриване на отбора.");
+      return error instanceof Error ? error.message : "Възникна грешка при изтриване на отбора.";
     } finally {
       setIsDeletingTeam(false);
     }

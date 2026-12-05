@@ -5,7 +5,8 @@ import {
   applyCloudinaryTransformToUrl,
   buildCloudinaryUrlFromUploadPath,
 } from "@/lib/cloudinaryImagePath";
-import { verifyAdminToken } from "@/lib/adminAuth";
+import { verifyAdminToken, verifyPassword } from "@/lib/adminAuth";
+import { hasTrustedOrigin } from "@/lib/requestOrigin";
 import { cloudinary } from "@/lib/cloudinary";
 
 type Params = { params: Promise<{ id: string }> };
@@ -157,11 +158,31 @@ export async function DELETE(request: NextRequest, { params }: Params) {
   const token = request.cookies.get("admin_session")?.value;
   const { id } = await params;
 
-  if (!token || !(await verifyAdminToken(token))) {
+  const session = token ? await verifyAdminToken(token) : null;
+  if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (!session.roles.includes("admin") || !hasTrustedOrigin(request)) {
+    return NextResponse.json({ error: "Нямате право да изтриете отбора." }, { status: 403 });
   }
 
   try {
+    const body: unknown = await request.json().catch(() => null);
+    const password = body && typeof body === "object" && "password" in body ? body.password : null;
+    if (typeof password !== "string" || !password || password.length > 1024) {
+      return NextResponse.json({ error: "Въведете администраторската парола." }, { status: 400 });
+    }
+    // Match password-only sign-in rather than a potentially stale session user ID.
+    const users = await prisma.user.findMany({
+      select: { password: true, roles: true },
+    });
+    const matchedUser = users.find(user => verifyPassword(password, user.password));
+    const passwordValid = matchedUser
+      ? matchedUser.roles.includes("admin")
+      : users.length === 0 && !!process.env.ADMIN_PASSWORD && password === process.env.ADMIN_PASSWORD;
+    if (!passwordValid) {
+      return NextResponse.json({ error: "Невалидна администраторска парола." }, { status: 403 });
+    }
     const deletePayload = await prisma.$transaction(async (tx) => {
       const team = await tx.club.findUnique({
         where: { id },

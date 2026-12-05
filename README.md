@@ -54,6 +54,14 @@ TypeScript, Prisma, and PostgreSQL.
 
 Page stylesheets remain at their original locations to preserve the CSS cascade.
 
+Team deletion requires an administrator's current sign-in password in the
+confirmation dialog. `DELETE /api/admin/teams/[id]` requires a JSON
+`{ "password": "..." }` body and verifies the account's current admin role and
+password before deleting records or images. Password matching follows sign-in
+and does not depend on a potentially stale session account ID. Coach passwords
+are rejected. The environment password is accepted only while no user accounts
+exist, matching sign-in.
+
 
 ### Google Sheets player import
 
