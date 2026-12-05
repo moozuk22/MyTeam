@@ -56,6 +56,7 @@ memberships. Coaches in the target coach group get access to the training group,
 its training sessions, and its attendance history. Coaches in the former coach
 group lose that access.
 
+The move route checks the administrator role, the request origin, and club access.
 The request sends `fromCoachGroupId` to identify the coach group in the panel.
 A repeat move to the same target succeeds without a change. After a successful
 move, the page reloads the training groups.

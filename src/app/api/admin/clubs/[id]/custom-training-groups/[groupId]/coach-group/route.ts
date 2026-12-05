@@ -1,3 +1,4 @@
+import { canAccessTrainingClub } from "@/lib/exercise/access";
 import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyAdminToken } from "@/lib/adminAuth";
@@ -31,6 +32,7 @@ export async function PATCH(
   if (!UUID_REGEX.test(clubId) || !UUID_REGEX.test(groupId)) {
     return NextResponse.json({ error: "Тренировъчната група не е намерена." }, { status: 404 });
   }
+  if (!canAccessTrainingClub(session, clubId)) return NextResponse.json({ error: "Нямате достъп до този клуб." }, { status: 403 });
   const body = await request.json().catch(() => null) as { coachGroupId?: unknown; fromCoachGroupId?: unknown } | null;
   const target = body?.coachGroupId;
   const source = body?.fromCoachGroupId;

@@ -42,7 +42,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   m.session.mockResolvedValue({ roles: ["admin"] });
   m.player.mockResolvedValue({ id: "player", clubId: "club" });
-  m.lock.mockResolvedValue([{ id: "player", is_active: false, club_id: "club" }]);
+  m.lock.mockResolvedValue([{ id: "player", is_active: false, club_id: "club", remaining_training_credits: 0, last_payment_date: null }]);
   m.transaction.mockImplementation(async (fn: (tx: unknown) => unknown) => fn(m.db));
   for (const count of [m.trainingRows, m.matchRows, m.payments, m.iris, m.waivers, m.matchSignups, m.limitedSignups, m.discounts, m.optOuts]) count.mockResolvedValue(0);
 });
@@ -214,5 +214,28 @@ it("checks the club access again on the locked player", async () => {
   m.lock.mockResolvedValueOnce([{ id: "player", is_active: false, club_id: "other" }]);
   const response = await PATCH(request(), context);
   expect(response.status).toBe(403);
+  expect(m.deletePlayer).not.toHaveBeenCalled();
+});
+
+it("locks the opt-out rows first, in the order that attendance saves use", async () => {
+  // A save can change a default opt-out into a saved one without touching the player row.
+  // The saves write the opt-out before the training row, so the delete locks them in that order.
+  await PATCH(request(), context);
+  const sql = m.lock.mock.calls.map(([strings]) => (strings as string[]).join("?").replace(/\s+/g, " "));
+  const optOuts = sql.findIndex((text) => /FROM training_opt_outs WHERE player_id = \?::uuid .*FOR UPDATE/.test(text));
+  const trainings = sql.findIndex((text) => /FROM training_session_players/.test(text));
+  expect(optOuts).toBeGreaterThan(0);
+  expect(optOuts).toBeLessThan(trainings);
+  expect(Math.max(...m.lock.mock.invocationCallOrder)).toBeLessThan(Math.max(...m.optOuts.mock.invocationCallOrder));
+});
+
+it.each([
+  ["unused training credits", { remaining_training_credits: 5, last_payment_date: null }],
+  ["a last payment date", { remaining_training_credits: 0, last_payment_date: new Date("2024-01-05") }],
+])("refuses to delete a player with %s on the player row", async (_name, row) => {
+  m.lock.mockResolvedValueOnce([{ id: "player", is_active: false, club_id: "club", ...row }]);
+  const response = await PATCH(request(), context);
+  expect(response.status).toBe(409);
+  expect((await response.json()).code).toBe("history");
   expect(m.deletePlayer).not.toHaveBeenCalled();
 });

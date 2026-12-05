@@ -93,6 +93,9 @@ check uses today's date in `Europe/Sofia`. It counts these records:
   default absence in a limited competition does not count.
 - Competition and limited-training registrations.
 - Partner discount usage, payment logs, IRIS payments, and payment waivers.
+- Unused training credits (`remaining_training_credits` > 0) or a
+  `last_payment_date` on the player row. A payment date can exist without a
+  payment log, for example from before payment logs existed.
 
 When a player or coach saves match attendance, the server sets `decided_at`.
 Rows saved before migration `20261205100000_match_attendance_decided_at` have no
@@ -103,8 +106,9 @@ the player. The server checks access again with the club ID from the locked row.
 It returns `403` if this check fails. The check starts to restrict club access
 when Phase 1 assigns club IDs to staff accounts.
 
-The server checks history before it locks the player's training and match rows.
-Then it checks history again. A concurrent attendance save can finish before the
+The server checks history before it locks the player's opt-out, training, and
+match rows. It locks the opt-outs first, because attendance saves write the
+opt-out before the training row. Then it checks history again. A concurrent attendance save can finish before the
 second check or wait for the delete.
 
 - If the player has history, the API returns `409` with `code: "history"`.
@@ -118,7 +122,9 @@ second check or wait for the delete.
   removes the player from the list.
 
 In a bulk delete, the page shows separate messages for players with history,
-players that are active again, and players that can be deleted with a retry.
+players that are active again, players that a retry can delete (`409` without a
+code, or a server error), and other refusals, such as a `403`. Only the retry
+message tells the user to try again.
 
 Permanent deletion removes the profile and contact data. A database trigger first
 saves the name, report periods, group IDs, payment amounts, currencies, payment dates,

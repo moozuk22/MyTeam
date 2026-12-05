@@ -1783,6 +1783,7 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
             if (reactivatingMemberId || deletingPermanentMemberId) return;
             setInactiveActionError("");
             const failedNames: string[] = [];
+            const refusedNames: string[] = [];
             const keptWithHistoryNames: string[] = [];
             const stillActiveNames: string[] = [];
             try {
@@ -1798,6 +1799,7 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
                   const result = permanentDeleteResult(response.status, data);
                   if (result === "history") keptWithHistoryNames.push(member.fullName);
                   else if (result === "active") stillActiveNames.push(member.fullName);
+                  else if (result === "refused") refusedNames.push(member.fullName);
                   else if (result === "failed") failedNames.push(member.fullName);
                   if (result !== "removed") continue;
                   setMembers((previous) => previous.filter((item) => item.id !== member.id));
@@ -1812,6 +1814,9 @@ function AdminMembersPageContent({ canUseSchedule2 }: { canUseSchedule2: boolean
               }
               if (stillActiveNames.length > 0) {
                 messages.push(`Не са изтрити, защото отново са активни. Деактивирайте ги, преди да ги изтриете: ${stillActiveNames.join(", ")}.`);
+              }
+              if (refusedNames.length > 0) {
+                messages.push(`Не са изтрити, защото данните им са променени или нямате достъп до тях: ${refusedNames.join(", ")}. Презаредете страницата.`);
               }
               if (failedNames.length > 0) {
                 messages.push(`Неуспешно изтриване: ${failedNames.join(", ")}. Опитай отново.`);

@@ -488,18 +488,23 @@ export async function PATCH(
           // 1. Lock the player first. A new row that points to the player needs a key-share lock on
           //    it (FK), so after this no new attendance row can arrive, and rows from transactions
           //    that were still open are committed and visible to the next statements.
-          const locked = await tx.$queryRaw<{ id: string; is_active: boolean; club_id: string }[]>`SELECT id, is_active, club_id FROM players WHERE id = ${id}::uuid FOR UPDATE`;
+          const locked = await tx.$queryRaw<{ id: string; is_active: boolean; club_id: string; remaining_training_credits: number; last_payment_date: Date | null }[]>`
+            SELECT id, is_active, club_id, remaining_training_credits, last_payment_date FROM players WHERE id = ${id}::uuid FOR UPDATE`;
           // Another request deleted the player after the check above.
           if (!locked.length) return "missing" as const;
           // The player can move to another club after the access check above: check the locked club.
           if (!canAccessTrainingClub(session, locked[0].club_id)) return "forbidden" as const;
           // Only a deactivated player can be deleted permanently (the UI offers it only for them).
           if (locked[0].is_active) return "active" as const;
+          // Unused training credits and a payment date (also from before payment logs) are on the player row.
+          if (locked[0].remaining_training_credits > 0 || locked[0].last_payment_date) return "history" as const;
           // 2. Most refusals stop here, without locking a long attendance history.
           if (await playerHasHistory(tx, id)) return "history" as const;
           // 3. A coach can save a decision on an existing roster row without touching the player row,
           //    so lock those rows and check again: a save that ran first is visible to the check,
           //    and a later save waits for the delete.
+          //    Opt-outs come first: attendance saves write the opt-out before the training row.
+          await tx.$queryRaw`SELECT id FROM training_opt_outs WHERE player_id = ${id}::uuid ORDER BY id FOR UPDATE`;
           await tx.$queryRaw`SELECT id FROM training_session_players WHERE player_id = ${id}::uuid ORDER BY id FOR UPDATE`;
           await tx.$queryRaw`SELECT match_id FROM club_match_players WHERE player_id = ${id}::uuid ORDER BY match_id FOR UPDATE`;
           if (await playerHasHistory(tx, id)) return "history" as const;

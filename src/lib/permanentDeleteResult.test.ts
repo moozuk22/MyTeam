@@ -8,6 +8,8 @@ it.each([
   [409, { code: "active" }, "active"],
   [409, { error: "retry" }, "failed"],
   [500, {}, "failed"],
+  [403, { error: "Нямате достъп до този клуб." }, "refused"],
+  [400, {}, "refused"],
 ] as const)("maps status %i with %o to %s", (status, data, expected) => {
   expect(permanentDeleteResult(status, data)).toBe(expected);
 });

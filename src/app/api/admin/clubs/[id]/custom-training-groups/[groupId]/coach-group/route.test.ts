@@ -2,7 +2,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { Prisma } from "@prisma/client";
 
-const m = vi.hoisted(() => ({ session: vi.fn(), move: vi.fn(), trusted: vi.fn() }));
+const m = vi.hoisted(() => ({ session: vi.fn(), move: vi.fn(), trusted: vi.fn(), clubAccess: vi.fn() }));
+vi.mock("@/lib/exercise/access", () => ({ canAccessTrainingClub: m.clubAccess }));
 vi.mock("@/lib/adminAuth", () => ({ verifyAdminToken: m.session }));
 vi.mock("@/lib/requestOrigin", () => ({ hasTrustedOrigin: m.trusted }));
 vi.mock("@/lib/trainingGroupMove", async (importOriginal) => ({
@@ -25,6 +26,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   m.session.mockResolvedValue({ roles: ["admin", "coach"] });
   m.trusted.mockReturnValue(true);
+  m.clubAccess.mockReturnValue(true);
   m.move.mockResolvedValue({ id: group, coachGroupId: target, moved: true });
 });
 
@@ -95,4 +97,12 @@ it("marks the refusal when another admin already moved the training group", asyn
   const response = await PATCH(request({ coachGroupId: target, fromCoachGroupId: source }), context);
   expect(response.status).toBe(409);
   expect(await response.json()).toEqual({ error: TRAINING_GROUP_ALREADY_MOVED_ERROR, code: "already_moved" });
+});
+
+it("rejects a session without access to the club before it moves anything", async () => {
+  // Today every admin passes canAccessTrainingClub. Phase 1 makes the check club-scoped.
+  m.clubAccess.mockReturnValue(false);
+  expect((await PATCH(request({ coachGroupId: target, fromCoachGroupId: source }), context)).status).toBe(403);
+  expect(m.clubAccess).toHaveBeenCalledWith(expect.objectContaining({ roles: ["admin", "coach"] }), club);
+  expect(m.move).not.toHaveBeenCalled();
 });
