@@ -41,13 +41,16 @@ function normalizeDatabaseUrl(rawUrl: string | undefined): string | undefined {
     }
 }
 
+// Each query retries only a lost connection. A pool timeout (P2024) already waited for the
+// pool timeout, and a retry here asks the full pool again. Routes that must survive a short
+// overload wrap their work in withPrismaPoolRetry, so there is only one retry layer.
 function isRetriablePrismaError(error: unknown): boolean {
     if (typeof error !== "object" || error === null || !("code" in error)) {
         return false;
     }
 
     const code = String((error as { code?: unknown }).code ?? "");
-    return code === "P1001" || code === "P1017" || code === "P2024";
+    return code === "P1001" || code === "P1017";
 }
 
 function createPrismaClient() {
