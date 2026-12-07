@@ -824,17 +824,21 @@ body:has(:is(.ke-dialog, .ke-tools-sheet)[open]) {
     width: 100%;
     padding: 10px clamp(10px, 1.6vw, 30px);
   }
+  /* Safari does not resolve a percentage height inside a fieldset, which left the
+     size-contained pitch frame with no height and the canvas with no width. */
   .ke-workspace {
+    position: relative;
     flex: 1;
     min-height: 0;
   }
   .ke-layout {
+    position: absolute;
+    inset: 0;
     display: grid;
     grid-template-columns: clamp(270px, 23vw, 450px) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
     grid-template-areas: "tools pitch";
     gap: 10px;
-    height: 100%;
   }
   .ke-sidebar {
     grid-area: tools;
@@ -1026,8 +1030,14 @@ fieldset:disabled .ke-canvas {
     height: 100%;
   }
   .ke-workspace:has(.ke-pitch-area:not([hidden])) {
+    position: relative;
     flex: 1;
     min-height: 0;
+  }
+  /* Fill the fieldset without a percentage height, which Safari does not resolve. */
+  .ke-workspace:has(.ke-pitch-area:not([hidden])) > .ke-layout {
+    position: absolute;
+    inset: 0;
   }
   .ke-header-bar {
     grid-template-columns: auto minmax(0, 1fr) auto;
