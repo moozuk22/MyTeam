@@ -89,14 +89,15 @@ export async function runDailyBirthdayNotifications(
     SELECT DISTINCT ON (p.id)
       p.id,
       p.full_name,
-      c.card_code
+      c."cardCode" AS card_code
     FROM players p
-    LEFT JOIN cards c ON c.player_id = p.id AND c.is_active = true
+    -- The Card model has no @map, so the "cards" columns are camelCase.
+    LEFT JOIN cards c ON c."playerId" = p.id AND c."isActive" = true
     WHERE p.is_active = true
       AND p.birth_date IS NOT NULL
       AND EXTRACT(MONTH FROM p.birth_date) = ${month}
       AND EXTRACT(DAY FROM p.birth_date) = ${day}
-    ORDER BY p.id, c.created_at DESC
+    ORDER BY p.id, c."createdAt" DESC
   `;
 
   if (birthdayPlayers.length === 0) {
