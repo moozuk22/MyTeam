@@ -234,7 +234,6 @@ export async function GET(
     }
 
     const assignedDiscounts = configs;
-    console.log("ASSIGNED DISCOUNTS JSON:", JSON.stringify(assignedDiscounts, null, 2));
 
     const waivedDates = paymentWaivers.map((item) => item.waivedFor);
     const pausedThisMonth = isCurrentMonthWaived(waivedDates);
