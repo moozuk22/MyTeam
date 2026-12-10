@@ -810,6 +810,7 @@ body:has(:is(.ke-dialog, .ke-tools-sheet)[open]) {
   }
 }
 
+/* --ke-frame-height is set only in browsers without container units. See pitchFrame.ts. */
 @media (min-width: 900px) and (min-height: 480px) {
   .ke-page {
     height: max(100dvh, 640px);
@@ -888,10 +889,10 @@ body:has(:is(.ke-dialog, .ke-tools-sheet)[open]) {
   }
   .ke-canvas,
   .ke-skeleton-pitch {
-    width: min(100%, calc(100cqh * var(--ke-pitch-ratio, 1.5)));
+    width: min(100%, calc(var(--ke-frame-height, 100cqh) * var(--ke-pitch-ratio, 1.5)));
   }
   .ke-pitch-frame[data-zoomed="true"] .ke-pitch-scroll {
-    width: calc(min(100%, 100cqh * var(--ke-pitch-ratio)) * var(--ke-zoom));
+    width: calc(min(100%, var(--ke-frame-height, 100cqh) * var(--ke-pitch-ratio)) * var(--ke-zoom));
     height: auto;
   }
   .ke-pitch-frame[data-zoomed="true"] .ke-canvas {
@@ -1094,7 +1095,7 @@ fieldset:disabled .ke-canvas {
     align-content: center;
   }
   .ke-pitch-scroll {
-    --ke-fit-width: min(100%, calc(100cqh * var(--ke-pitch-ratio, 1.5)));
+    --ke-fit-width: min(100%, calc(var(--ke-frame-height, 100cqh) * var(--ke-pitch-ratio, 1.5)));
     width: var(--ke-fit-width);
     margin-inline: auto;
   }

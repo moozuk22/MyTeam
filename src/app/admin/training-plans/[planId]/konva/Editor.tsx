@@ -98,6 +98,7 @@ import {
 import { MAX_ITEMS, MAX_PLAN_DESCRIPTION_LENGTH, MAX_PLAN_REQUIREMENTS_LENGTH, MAX_PLAN_TITLE_LENGTH } from "@/lib/trainingPlans";
 import Canvas from "./Canvas";
 import { EquipmentPreview } from "./Visuals";
+import { observePitchFrame } from "./pitchFrame";
 import { pitchView, pitchViewport } from "./pitchView";
 import { BACKGROUND_IMAGE_TYPES, placeBackgroundImage, readBackgroundImage } from "./backgroundImage";
 import { measurePitchText } from "./textLayout";
@@ -1871,7 +1872,7 @@ export default function Editor({ plan, categories = [], clubId, userId, coachGro
                 </div>
               )}
               {!compact && !pitchSelection && imageControls}
-              <div className="ke-pitch-frame"
+              <div className="ke-pitch-frame" ref={observePitchFrame}
                 data-zoomed={!pitchSelection && zoom > 100}
                 style={{ "--ke-zoom": zoom / 100, "--ke-pitch-ratio": viewWidth / viewHeight } as CSSProperties}
                 tabIndex={!pitchSelection && zoom > 100 ? 0 : undefined}
