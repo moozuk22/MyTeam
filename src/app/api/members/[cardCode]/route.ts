@@ -11,9 +11,37 @@ import { publishMemberUpdated } from "@/lib/memberEvents";
 import { isIrisPayEnabledForClub } from "@/lib/irispay";
 import { getRollingThirtyDayPaymentWindow, isCurrentMonthWaived, resolveRollingThirtyDayStatus } from "@/lib/paymentStatus";
 import { isValidPhone, normalizePhone } from "@/lib/phone";
+import { checkRateLimit, peekRateLimit } from "@/lib/rateLimit";
+import { getClientIp } from "@/lib/requestIp";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+// A card code is a random token with no public listing, so a client that asks
+// for many codes that do not exist is almost always enumerating. Limit the
+// number of "not found" lookups per client IP. A member who loads their own
+// valid card gets a hit, which is never counted, so normal use is not limited.
+const MEMBER_MISS_LIMIT = 30;
+const MEMBER_MISS_WINDOW_MS = 15 * 60 * 1000;
+const MEMBER_RATE_LIMIT_ERROR =
+  "Твърде много опити. Опитайте отново по-късно.";
+
+function memberMissKey(request: NextRequest): string {
+  return `member-miss:${getClientIp(request)}`;
+}
+
+function rateLimitedResponse(retryAfterSeconds: number): NextResponse {
+  return NextResponse.json(
+    { error: MEMBER_RATE_LIMIT_ERROR },
+    {
+      status: 429,
+      headers: {
+        "Retry-After": String(retryAfterSeconds),
+        "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+      },
+    },
+  );
+}
 
 type PlayerImageRecord = {
   imageUrl: string;
@@ -79,6 +107,13 @@ export async function GET(
 ) {
   const { cardCode } = await params;
   const normalizedCardCode = cardCode.trim().toUpperCase();
+
+  const missKey = memberMissKey(request);
+  const missState = peekRateLimit(missKey, MEMBER_MISS_LIMIT);
+  if (!missState.allowed) {
+    return rateLimitedResponse(missState.retryAfterSeconds);
+  }
+
   const oneWeekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
   const adminSessionToken = request.cookies.get("admin_session")?.value ?? null;
   const sessionPayload = adminSessionToken ? await verifyAdminToken(adminSessionToken) : null;
@@ -119,6 +154,10 @@ export async function GET(
     });
 
     if (!card) {
+      // Count the miss only now that the lookup confirmed the code does not
+      // exist. A later request from the same IP, once over the limit, is
+      // blocked by the check at the start of the handler.
+      checkRateLimit(missKey, MEMBER_MISS_LIMIT, MEMBER_MISS_WINDOW_MS);
       return NextResponse.json(
         { error: "Member not found" },
         {
